@@ -1,0 +1,30 @@
+# Copy to .github/workflows/index-main.yml. Keeps the index of your default branch up to date
+# (similar-code search in reviews). Change `main` below if your default branch has another name.
+name: Index main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+  # Caches are deleted after 7 days unread; a run every ~5 days keeps them on quiet repos.
+  schedule:
+    - cron: "17 6 */5 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: index-main
+  cancel-in-progress: true
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/Architecture-Review-Agent@v1
+        with:
+          mode: index

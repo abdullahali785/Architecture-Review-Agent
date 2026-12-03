@@ -1,0 +1,28 @@
+# Copy to .github/workflows/setup.yml. Run it once by hand (Actions tab -> "Run workflow") to
+# review what is already on your default branch. Needs the ANTHROPIC_API_KEY secret.
+name: Architecture baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      full-review:
+        description: "Also review every file (costs more; skipped if over max-cost)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/Architecture-Review-Agent@v1
+        with:
+          mode: setup
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          full-review: ${{ inputs.full-review }}

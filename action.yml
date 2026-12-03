@@ -1,0 +1,245 @@
+name: Architecture Review Agent
+description: Reviews Python pull requests for design and architecture problems with Claude, with a merge confidence score.
+author: abdullahali785
+branding:
+  icon: git-pull-request
+  color: blue
+
+inputs:
+  mode:
+    description: "review (on pull_request_target), index (on pushes to the default branch) or setup (once, by hand)"
+    required: true
+  anthropic-api-key:
+    description: "Anthropic API key (review mode). Without it the review lists changed code only."
+    required: false
+    default: ""
+  github-token:
+    description: "Token for reading the PR and posting comments"
+    required: false
+    default: ${{ github.token }}
+  model:
+    description: "Claude model id"
+    required: false
+    default: claude-sonnet-5-5
+  low-findings:
+    description: "Where low-severity findings show: folded, summary or off"
+    required: false
+    default: folded
+  max-calls:
+    description: "Claude calls per review, 1-8 (more covers bigger PRs, costs more)"
+    required: false
+    default: "1"
+  huge-pr:
+    description: "Changed symbols before the comment suggests splitting the PR"
+    required: false
+    default: "50"
+  trusted-authors:
+    description: "Author associations reviewed automatically (comma-separated)"
+    required: false
+    default: OWNER,MEMBER,COLLABORATOR
+  review-label:
+    description: "Label a maintainer adds to review anyone else's PR"
+    required: false
+    default: ai-review
+  review-label-mode:
+    description: "once: the label is removed after its review (re-add it for the next one); keep: every push is reviewed while it's on"
+    required: false
+    default: once
+  setup-max-calls:
+    description: "Setup: Claude calls for the hotspot review of main, 1-50"
+    required: false
+    default: "20"
+  full-review:
+    description: "Setup: also review every file (true/false)"
+    required: false
+    default: "false"
+  max-cost:
+    description: "Setup: skip the full review if its estimate is above this many USD"
+    required: false
+    default: "10"
+
+runs:
+  using: composite
+  steps:
+    - name: Check the workflow setup
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        EVENT: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        BASE_SHA: ${{ github.sha }}
+        WORKSPACE: ${{ github.workspace }}
+      run: bash "$GITHUB_ACTION_PATH/.github/scripts/check-setup.sh"
+
+    - name: Decide whether to review
+      id: gate
+      if: inputs.mode == 'review'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TRUSTED_AUTHORS: ${{ inputs.trusted-authors }}
+        REVIEW_LABEL: ${{ inputs.review-label }}
+        REVIEW_LABEL_MODE: ${{ inputs.review-label-mode }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: await require(process.env.ACTION_PATH + '/.github/scripts/gate.js')({ context, core });
+
+    - name: Set up Python
+      if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
+      shell: bash
+      run: python -m pip install --quiet -r "$GITHUB_ACTION_PATH/agent/requirements.txt"
+
+    # Review mode only RESTORES caches. Under pull_request_target a save would land in the
+    # default branch's cache scope, so PR data could reach other PRs. Only index mode saves.
+    - name: Restore embedding model
+      id: model
+      if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .fastembed-cache
+        key: fastembed-all-MiniLM-L6-v2-fe0.9.1
+
+    - name: Restore index
+      id: index
+      if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .pr-review-index
+        key: pr-review-index-v3-${{ github.sha }}
+        restore-keys: |
+          pr-review-index-v3-${{ github.sha }}-partial-
+          pr-review-index-v3-
+
+    - name: Log cache match
+      if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
+      shell: bash
+      env:
+        MODEL_HIT: ${{ steps.model.outputs.cache-hit }}
+        INDEX_KEY: ${{ steps.index.outputs.cache-matched-key }}
+      run: |
+        echo "model cache hit: ${MODEL_HIT:-false}"
+        echo "index restored from: ${INDEX_KEY:-nothing} (checkout is $GITHUB_SHA)"
+
+    # ---- index + setup modes: update the index of the default branch and save it
+    # Embedding stops after INDEX_TIME_BUDGET seconds (keep it ~10 min under the job timeout).
+    # A complete index is saved as ...-<sha>; a partial one as ...-<sha>-partial-<run>, so the
+    # next run (even on the same commit) restores it and continues instead of starting over.
+    - name: Build index (incremental)
+      id: build
+      if: inputs.mode != 'review'
+      shell: bash
+      env:
+        FASTEMBED_CACHE_PATH: .fastembed-cache
+        INDEX_TIME_BUDGET: "1200"
+      run: |
+        PREV=""
+        if [ -f .pr-review-index/meta.json.gz ]; then PREV="--prev .pr-review-index"; fi
+        python "$GITHUB_ACTION_PATH/agent/codeindex.py" build . "$RUNNER_TEMP/new-index" $PREV \
+          --sha "$GITHUB_SHA" --time-budget "$INDEX_TIME_BUDGET"
+        rm -rf .pr-review-index && mv "$RUNNER_TEMP/new-index" .pr-review-index
+        COMPLETE=$(python -c "import gzip,json; print(json.load(gzip.open('.pr-review-index/meta.json.gz','rt'))['complete'])")
+        KEY="pr-review-index-v3-$GITHUB_SHA"
+        if [ "$COMPLETE" != "True" ]; then
+          KEY="$KEY-partial-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "::warning::Index not finished within ${INDEX_TIME_BUDGET}s; saved progress, the next run continues."
+        fi
+        echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
+    - name: Save embedding model
+      if: inputs.mode != 'review' && steps.model.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .fastembed-cache
+        key: fastembed-all-MiniLM-L6-v2-fe0.9.1
+
+    - name: Save index
+      if: inputs.mode != 'review' && steps.index.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .pr-review-index
+        key: ${{ steps.build.outputs.key }}
+
+    # ---- setup mode: review what is already on the default branch, once
+    - name: Review main (setup)
+      if: inputs.mode == 'setup'
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        INDEX_DIR: .pr-review-index
+        FASTEMBED_CACHE_PATH: .fastembed-cache
+        BASELINE_DIR: ${{ runner.temp }}/architecture-baseline
+        REVIEW_MODEL: ${{ inputs.model }}
+        SETUP_MAX_CALLS: ${{ inputs.setup-max-calls }}
+        SETUP_FULL_REVIEW: ${{ inputs.full-review }}
+        SETUP_MAX_COST: ${{ inputs.max-cost }}
+      run: python "$GITHUB_ACTION_PATH/agent/action.py" setup
+
+    - name: Attach the full report
+      if: inputs.mode == 'setup'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: architecture-baseline
+        path: ${{ runner.temp }}/architecture-baseline
+        retention-days: 90
+
+    # ---- review mode: read the PR, review it, post the results
+    - name: Fetch changed files
+      id: files
+      if: steps.gate.outputs.run == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: await require(process.env.ACTION_PATH + '/.github/scripts/fetch-pr-files.js')({ github, context, core });
+
+    - name: Run review
+      if: steps.gate.outputs.run == 'true'
+      shell: bash
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_FILES_JSON: ${{ steps.files.outputs.path }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        INDEX_DIR: .pr-review-index
+        FASTEMBED_CACHE_PATH: .fastembed-cache
+        REVIEW_MODEL: ${{ inputs.model }}
+        REVIEW_LOW: ${{ inputs.low-findings }}
+        REVIEW_MAX_BATCHES: ${{ inputs.max-calls }}
+        REVIEW_HUGE_PR: ${{ inputs.huge-pr }}
+      run: python "$GITHUB_ACTION_PATH/agent/action.py"
+
+    - name: Post or update comment
+      if: steps.gate.outputs.run == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: await require(process.env.ACTION_PATH + '/.github/scripts/post-review.js')({ github, context, core });
+
+    - name: Post inline review comments
+      if: steps.gate.outputs.run == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: await require(process.env.ACTION_PATH + '/.github/scripts/post-inline.js')({ github, context, core });
+
+    - name: Remove review label
+      if: steps.gate.outputs.remove_label == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        REVIEW_LABEL: ${{ inputs.review-label }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: await require(process.env.ACTION_PATH + '/.github/scripts/gate.js').removeLabel({ github, context, core });

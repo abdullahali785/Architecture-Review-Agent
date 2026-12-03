@@ -1,0 +1,6 @@
+tree-sitter==0.26.0
+tree-sitter-python==0.25.0
+anthropic==1.15.0
+fastembed==0.9.1
+numpy==2.5.4
+pyyaml==6.0.3

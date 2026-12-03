@@ -1,0 +1,32 @@
+# Copy to .github/workflows/pr-review.yml. Needs the ANTHROPIC_API_KEY secret.
+# If you change review-label, change it in the `if:` line too.
+name: Architecture Review Agent
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions: {}
+
+jobs:
+  review:
+    # Only skips label events for other labels, so they don't cancel a running review.
+    # Who gets reviewed is decided inside the action (trusted-authors, review-label).
+    if: github.event.action != 'labeled' || github.event.label.name == 'ai-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # Checks out the BASE branch (trusted code). Never add a `ref:` to the PR's code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/Architecture-Review-Agent@v1
+        with:
+          mode: review
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
