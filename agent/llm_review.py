@@ -24,6 +24,7 @@ from guidelines import cite as cite_guideline  # NEW (M8)
 # ---- Limits (cost/size guards) ---------------------------------------------
 from config import MODEL, MAX_BATCHES, HUGE_PR  # M8: settings live in config.py (one place)
 import config
+import models  # the AI provider: one file
 
 
 def _source_hash():
@@ -270,7 +271,7 @@ def _select(symbols, files_by_name, structure=None, rules=None, retrieval=None, 
 def _split(chosen, n=None):
     """NEW (M7): chosen symbols -> up to n (default MAX_BATCHES) calls of <= MAX_SYMBOLS symbols and
     <= MAX_PROMPT_CHARS of code each. Files go riskiest first. A file's symbols are kept in one
-    call when any call has room for all of them (Claude can only relate symbols it sees
+    call when any call has room for all of them (the AI can only relate symbols it sees
     together); otherwise the file is split to fill the leftover room, so no capacity is wasted.
     Returns (batches, leftover)."""
     files = {}
@@ -310,36 +311,26 @@ def _cap_total(findings, limit=None):
 
 
 def _review_call(client, batch, refs, structure, rules, outlines=None, previous=None, guidelines=None):  # M8: guidelines
-    """NEW (M7, was inline in llm_review): one Claude call for one batch. Never raises.
+    """NEW (M7, was inline in llm_review): one AI call for one batch. Never raises.
     Returns {"findings", "dropped", "usage", "note"}; note is set when this call failed."""
     out = {"findings": [], "dropped": [], "usage": None, "note": None}
     nonce = secrets.token_hex(8)
     ids, ref_ids = [c["id"] for c in batch], [r["id"] for r in refs]
+    user = _build_user_message(batch, nonce, structure, refs, rules, outlines, previous, guidelines)
     try:
-        resp = client.messages.create(
-            model=MODEL,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            system=SYSTEM_PROMPT,
-            # Decoding is constrained to this schema: the reply can only be this JSON shape.
-            output_config={"format": {"type": "json_schema", "schema": _findings_schema(ids, ref_ids, bool(guidelines))}},
-            messages=[{"role": "user", "content": _build_user_message(batch, nonce, structure, refs, rules, outlines, previous, guidelines)}],
-        )
+        text, stop, out["usage"] = models.call(client, MODEL, SYSTEM_PROMPT, user,
+                                               _findings_schema(ids, ref_ids, bool(guidelines)), MAX_OUTPUT_TOKENS)
     except Exception as e:  # network, auth, rate limit, overload, bad request
-        status = getattr(e, "status_code", None)
-        body = getattr(e, "body", None)
-        detail = (body.get("error") or {}).get("message", "") if isinstance(body, dict) else ""
-        print(f"[llm] API call failed: {type(e).__name__} status={status} {detail[:300]}")
+        print(f"[llm] API call failed: {models.describe(e)}")
         out["note"] = f"LLM review failed ({type(e).__name__}); changed-symbol list below is still accurate."
         return out
-    out["usage"] = (resp.usage.input_tokens, resp.usage.output_tokens)
-    print(f"[llm] stop_reason={resp.stop_reason} tokens in={out['usage'][0]} out={out['usage'][1]}")
-    if resp.stop_reason == "max_tokens":
+    print(f"[llm] stop={stop} tokens in={out['usage'][0]} out={out['usage'][1]}")
+    if stop == "cut":
         out["note"] = "LLM output hit the token cap and was discarded (partial JSON is never trusted)."
         return out
-    if resp.stop_reason != "end_turn":  # e.g. "refusal": output isn't guaranteed to match the schema
-        out["note"] = f"LLM stopped early ({resp.stop_reason}); output discarded."
+    if stop != "end":  # e.g. "refusal": output isn't guaranteed to match the schema
+        out["note"] = f"LLM stopped early ({stop}); output discarded."
         return out
-    text = "".join(b.text for b in resp.content if b.type == "text")
     try:
         parsed = json.loads(text)
     except json.JSONDecodeError:
@@ -506,7 +497,7 @@ def fold_duplicates(findings, by_sid=None, files_by_name=None):
 
 
 def guideline_suffix(f):
-    """NEW (M8): ' (breaks `AGENTS.md:12`)' from OUR copy of the file, never Claude's text."""
+    """NEW (M8): ' (breaks `AGENTS.md:12`)' from OUR copy of the file, never the AI's text."""
     g = f.get("guideline")
     return f" (breaks `{safe_path(g['path'])}:{g['line']}`)" if g else ""
 
@@ -639,7 +630,7 @@ def sym_hash(symbol):
 
 def code_hash(c, files_by_name):
     """NEW (M7): the symbol's code as it was in this run. A later run compares it to tell
-    'the author changed this code' from 'Claude just didn't say it again'."""
+    'the author changed this code' from 'the AI just didn't say it again'."""
     src = ((files_by_name.get(c["file"]) or {}).get("content") or "").splitlines()
     start, end = c["lines"]
     return hashlib.sha1("\n".join(src[start - 1:end]).encode()).hexdigest()[:12]
@@ -652,7 +643,7 @@ MIN_EVIDENCE = 8            # shorter quotes ("x", "self") match too much to pla
 
 
 def evidence_line(c, evidence, files_by_name, commentable):
-    """NEW (M7): the line inside the symbol that Claude's quote points at, or None.
+    """NEW (M7): the line inside the symbol that the AI's quote points at, or None.
     Whitespace-insensitive substring match against each line of the symbol only; the quote
     must match exactly ONE line and GitHub must accept a comment there. Anything else -> None,
     and the caller keeps the def-line anchor. A wrong quote can't misplace a comment."""
@@ -671,7 +662,7 @@ _HEX12 = re.compile(r"^[0-9a-f]{12}$")
 def load_previous(previous, files_by_name):
     """NEW (M7): findings still open on the PR (from fetch-pr-files.js, via bot-threads.js),
     keyed by (current path, symbol hash). Shape-checked; renamed files follow their new path.
-    message is Claude's earlier text: it only ever goes back inside a nonce block."""
+    message is the AI's earlier text: it only ever goes back inside a nonce block."""
     renamed = {f.get("previous_filename"): n for n, f in files_by_name.items() if f.get("previous_filename")}
     out = {}
     for p in (previous if isinstance(previous, list) else [])[:MAX_PREVIOUS]:
@@ -704,7 +695,7 @@ def keep_severity(findings, by_sid, previous, files_by_name):
 
 
 def inline_comments(chosen, findings, files_by_name, refs=(), previous=None):  # CHANGED (M5): refs; M7: previous
-    """One comment per finding, anchored on the line Claude's evidence quote points at when it
+    """One comment per finding, anchored on the line the AI's evidence quote points at when it
     can be verified (M7), else on the symbol's first commentable line (its def/decorator line
     whenever that line is in the diff).
     CHANGED (M7): at most one open bot thread per symbol. A finding on a symbol that already
@@ -773,8 +764,8 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     if not symbols:  # nothing changed is left to review: a complete (empty) run
         report["state"]["complete"] = True
         return done([], [], [], hits, None, note="No changed top-level symbols to review."), []
-    if client is None and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("[llm] ANTHROPIC_API_KEY not set — skipping (expected on fork PRs)")
+    if client is None and not models.api_key():
+        print(f"[llm] {models.KEY_ENV} not set — skipping (expected on fork PRs)")
         return done([], [], [], hits, None, note="LLM review skipped: no API key available to this run (fork PRs never receive secrets)."), []
 
     n_calls = batches or MAX_BATCHES  # M8: the setup run asks for more calls than a PR review
@@ -810,8 +801,8 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     done = functools.partial(done, refs=all_refs, context_hits=ctx_hits,  # NEW (M5): every render below shows them
                              calls=len(batches))
 
-    # NEW (M8): fingerprint of what Claude would be sent (fixed nonce), plus the model, settings,
-    # prompt and this tool's code. Same as the last complete review -> skip Claude. Left out on
+    # NEW (M8): fingerprint of what the AI would be sent (fixed nonce), plus the model, settings,
+    # prompt and this tool's code. Same as the last complete review -> skip the AI call. Left out on
     # purpose: line numbers (a line added above a function doesn't change it) and the previous-
     # findings block (it appears after the first review, which would force one needless re-run).
     fp = hashlib.sha256()
@@ -826,7 +817,7 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     if previous_review and previous_review.get("fingerprint") == report["fingerprint"]:
         report["unchanged_since"] = previous_review["sha"]
         print(f"[llm] nothing reviewable changed since {previous_review['sha'][:7]} (fingerprint "
-              f"{report['fingerprint']}); Claude not called")
+              f"{report['fingerprint']}); AI not called")
         return None, []
 
     if structure:  # M4b: log block size
@@ -835,8 +826,7 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     if rules_block(rules):  # NEW (M6)
         print(f"[llm] rules block: {len(rules['violations'])} violation(s), {len(rules_block(rules))} chars")
     if client is None:
-        import anthropic
-        client = anthropic.Anthropic(timeout=90.0, max_retries=2)
+        client = models.client()
 
     jobs = [functools.partial(_review_call, client, b, r, structure, rules, o, previous, guidelines)
             for b, r, o in zip(batches, refs_per, outlines_per)]
@@ -857,7 +847,7 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     if failed_calls:
         print(f"[llm] {failed_calls} of {len(results)} review call(s) failed; using the rest")
         done = functools.partial(done, failed_calls=(failed_calls, len(results)))
-    # NEW (M7): every finding Claude raised this run, before any filter/cap/fold, keeps its old
+    # NEW (M7): every finding the AI raised this run, before any filter/cap/fold, keeps its old
     # thread open; the symbols sent count as reviewed only if no call failed.
     sent = {c["id"]: c for c in chosen}
     report["state"] = {

@@ -5,7 +5,7 @@
 - **PR code never runs.** Reviews use `pull_request_target` with your default branch checked
   out. The PR's files are read through the GitHub API as data and parsed, never executed. The
   action stops if the PR's code is checked out.
-- **Your API key** goes only to the one step that calls Claude. The GitHub token stays in the
+- **Your API key** goes only to the one step that calls the AI model. The GitHub token stays in the
   steps that read the PR and post comments; Python never sees it.
 - **Where your code goes:** the changed functions (plus a little related code from your default
   branch) are sent to Anthropic's API with your key. Nothing else leaves GitHub. There is no

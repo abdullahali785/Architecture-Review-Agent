@@ -45,7 +45,7 @@ async function botThreads(github, owner, repo, num) {
 
 // Findings still open on the PR, for the next review prompt (M7). Skips threads a person
 // resolved, threads the bot already called addressed, and comments from before M7 (no hashes).
-// The message is Claude's earlier text: llm_review.py treats it as untrusted.
+// The message is the AI's earlier text: llm_review.py treats it as untrusted.
 function previousFindings(threads) {
   const out = [];
   for (const t of threads) {

@@ -1,6 +1,6 @@
 """Team guidelines (M8): design rules a repo already wrote down, for AI tools or people
 (AGENTS.md, CLAUDE.md, .cursorrules, ARCHITECTURE.md, ADRs, ...). Read from the base checkout
-only, so a PR can't rewrite the rules it is judged by. Sent to Claude as untrusted context;
+only, so a PR can't rewrite the rules it is judged by. Sent to the AI as untrusted context;
 a finding may cite a rule by quoting it, and cite() keeps that only if the quote is really there.
 """
 import glob
@@ -66,7 +66,7 @@ def _norm(s):
 
 def cite(quote, files):
     """{path, line} of the guideline line that contains quote (whitespace/case-insensitive),
-    or None. The quote is Claude's; the location we return is from our own copy of the file."""
+    or None. The quote is the AI's; the location we return is from our own copy of the file."""
     q = _norm(quote or "")
     if len(q) < MIN_QUOTE:
         return None

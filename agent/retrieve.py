@@ -42,7 +42,7 @@ MAX_REF_CHARS = 24_000      # total context text sent
 MAX_REF_LINES = 60          # per block, before truncation
 # NEW (M7): same-file code, compared WITHOUT the "# file/# symbol" header (it makes everything
 # in one file look alike). Measured Nov 21: copies 0.82-0.95, unrelated 0.27-0.79. The top
-# SAME_FILE_K above the floor go to Claude, who judges; callers/callees need NEIGHBOUR_KEEP.
+# SAME_FILE_K above the floor go to the AI, which judges; callers/callees need NEIGHBOUR_KEEP.
 SAME_FILE_FLOOR = 0.70
 SAME_FILE_K = 2
 NEIGHBOUR_KEEP = 0.85

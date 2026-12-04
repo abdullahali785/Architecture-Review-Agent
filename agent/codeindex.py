@@ -55,7 +55,7 @@ _parser = Parser(PY)
 # Never indexed: environments, vendored and generated code.
 SKIP_DIRS = {
     ".git", ".github", "venv", ".venv", "env", "site-packages", "node_modules",
-    "build", "dist", "__pycache__", ".tox", ".nox", ".mypy_cache", ".pr-review-index", ".fastembed-cache",
+    "build", "dist", "__pycache__", ".tox", ".nox", ".mypy_cache", ".architecture-review-index", ".fastembed-cache",
     "vendor", "vendored", "third_party", "migrations", ".eggs",
 }
 SKIP_FILE_RE = re.compile(r"(_pb2(_grpc)?\.py|\.pyi)$")

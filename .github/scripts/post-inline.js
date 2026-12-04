@@ -6,7 +6,7 @@
 //   - a bad line (422) never fails the job; the summary comment already has everything
 //   - the bot never resolves threads (that needs contents: write; we keep least privilege).
 //     It replies "Looks addressed ... Resolve this conversation if you agree" only when ALL hold:
-//       1. this run was complete (no failed Claude calls, a key was available)
+//       1. this run was complete (no failed AI calls, a key was available)
 //       2. the symbol was reviewed this run, or is no longer part of the PR
 //       3. its code changed since the comment (or it left the PR)
 //       4. the finding was not raised again
@@ -49,7 +49,7 @@ function addressed(t, state) {
   if (!(state.in_pr[path] || []).includes(t.sym)) return 'this code is no longer changed in the PR';
   const now = (state.reviewed[path] || {})[t.sym];
   if (!now) return null;                            // in the PR but not reviewed (size caps)
-  if (now === t.code) return null;                  // same code: Claude just didn't repeat it
+  if (now === t.code) return null;                  // same code: the AI just didn't repeat it
   return 'the code changed and this finding was not raised again';
 }
 

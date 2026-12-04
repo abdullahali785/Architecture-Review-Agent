@@ -1,7 +1,7 @@
 """The review itself, independent of where it runs (M8).
 
-prepare(): everything before Claude (changed symbols, structure, rules, similar code).
-run():     the Claude review and the summary comment.
+prepare(): everything before the AI call (changed symbols, structure, rules, similar code).
+run():     the AI review and the summary comment.
 Plain data in and out: no environment variables, no files, no GitHub. Adapters do I/O:
 action.py (GitHub Actions) and eval/run_eval.py.
 """
@@ -58,7 +58,7 @@ FOOTER = re.compile(r"^[0-9a-f]{40}$")
 
 def footer(head_sha, fingerprint=None):
     """Last lines of the comment. The hidden marker (only after a complete review) lets the next
-    run skip Claude when nothing reviewable changed; post-review.js rewrites this block then."""
+    run skip the AI when nothing reviewable changed; post-review.js rewrites this block then."""
     out = ["<!-- pr-review-agent:footer -->", f"<sub>Reviewed at <code>{head_sha[:7]}</code>.</sub>"]
     if fingerprint and FOOTER.match(head_sha):
         out.append(f"<!-- pr-review-agent:reviewed fp={fingerprint} sha={head_sha} -->")
@@ -66,7 +66,7 @@ def footer(head_sha, fingerprint=None):
 
 
 def run(ctx, head_sha, pr_number, previous=None, client=None, report=None, previous_review=None):
-    """Claude review + the full summary comment. Returns (markdown, inline comments);
+    """AI review + the full summary comment. Returns (markdown, inline comments);
     report (optional dict) gets the raw results, including the stale-thread state.
     previous_review: {fingerprint, sha} of the last complete review; when nothing reviewable
     changed since, returns (None, []) and report["unchanged_since"] is set (M8)."""

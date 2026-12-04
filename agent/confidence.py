@@ -1,7 +1,7 @@
 """Merge confidence (M8): 0-10, how safe this PR is to merge, design-wise. Computed by our code
-from facts the review already has; Claude doesn't pick the number, so it is stable and every
-point is explained. Starts at 10; each deduction names the fact behind it. A fact Claude was asked
-to raise (breaking change, new cycle) counts once: as its finding, or here only if Claude missed it.
+from facts the review already has; the AI doesn't pick the number, so it is stable and every
+point is explained. Starts at 10; each deduction names the fact behind it. A fact the AI was asked
+to raise (breaking change, new cycle) counts once: as its finding, or here only if the AI missed it.
 Design only: no tests or CI are run.
 """
 from structure import safe_label

@@ -1,5 +1,5 @@
 name: Architecture Review Agent
-description: Reviews Python pull requests for design and architecture problems with Claude, with a merge confidence score.
+description: Reviews Python pull requests for design and architecture problems with AI, with a merge confidence score.
 author: abdullahali785
 branding:
   icon: git-pull-request
@@ -9,16 +9,21 @@ inputs:
   mode:
     description: "review (on pull_request_target), index (on pushes to the default branch) or setup (once, by hand)"
     required: true
-  anthropic-api-key:
-    description: "Anthropic API key (review mode). Without it the review lists changed code only."
+  api-key:
+    description: "API key for the AI model (review and setup modes). Without it the review lists changed code only."
     required: false
     default: ""
+  anthropic-api-key:
+    description: "Old name of api-key (v1.0.0); still works"
+    required: false
+    default: ""
+    deprecationMessage: "anthropic-api-key is renamed to api-key; please rename it in your workflow."
   github-token:
     description: "Token for reading the PR and posting comments"
     required: false
     default: ${{ github.token }}
   model:
-    description: "Claude model id"
+    description: "AI model id"
     required: false
     default: claude-sonnet-5-5
   low-findings:
@@ -26,7 +31,7 @@ inputs:
     required: false
     default: folded
   max-calls:
-    description: "Claude calls per review, 1-8 (more covers bigger PRs, costs more)"
+    description: "AI calls per review, 1-8 (more covers bigger PRs, costs more)"
     required: false
     default: "1"
   huge-pr:
@@ -46,7 +51,7 @@ inputs:
     required: false
     default: once
   setup-max-calls:
-    description: "Setup: Claude calls for the hotspot review of main, 1-50"
+    description: "Setup: AI calls for the hotspot review of main, 1-50"
     required: false
     default: "20"
   full-review:
@@ -111,11 +116,11 @@ runs:
       if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
-        path: .pr-review-index
-        key: pr-review-index-v3-${{ github.sha }}
+        path: .architecture-review-index
+        key: architecture-review-index-v3-${{ github.sha }}
         restore-keys: |
-          pr-review-index-v3-${{ github.sha }}-partial-
-          pr-review-index-v3-
+          architecture-review-index-v3-${{ github.sha }}-partial-
+          architecture-review-index-v3-
 
     - name: Log cache match
       if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
@@ -140,12 +145,12 @@ runs:
         INDEX_TIME_BUDGET: "1200"
       run: |
         PREV=""
-        if [ -f .pr-review-index/meta.json.gz ]; then PREV="--prev .pr-review-index"; fi
+        if [ -f .architecture-review-index/meta.json.gz ]; then PREV="--prev .architecture-review-index"; fi
         python "$GITHUB_ACTION_PATH/agent/codeindex.py" build . "$RUNNER_TEMP/new-index" $PREV \
           --sha "$GITHUB_SHA" --time-budget "$INDEX_TIME_BUDGET"
-        rm -rf .pr-review-index && mv "$RUNNER_TEMP/new-index" .pr-review-index
-        COMPLETE=$(python -c "import gzip,json; print(json.load(gzip.open('.pr-review-index/meta.json.gz','rt'))['complete'])")
-        KEY="pr-review-index-v3-$GITHUB_SHA"
+        rm -rf .architecture-review-index && mv "$RUNNER_TEMP/new-index" .architecture-review-index
+        COMPLETE=$(python -c "import gzip,json; print(json.load(gzip.open('.architecture-review-index/meta.json.gz','rt'))['complete'])")
+        KEY="architecture-review-index-v3-$GITHUB_SHA"
         if [ "$COMPLETE" != "True" ]; then
           KEY="$KEY-partial-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           echo "::warning::Index not finished within ${INDEX_TIME_BUDGET}s; saved progress, the next run continues."
@@ -163,7 +168,7 @@ runs:
       if: inputs.mode != 'review' && steps.index.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
-        path: .pr-review-index
+        path: .architecture-review-index
         key: ${{ steps.build.outputs.key }}
 
     # ---- setup mode: review what is already on the default branch, once
@@ -171,8 +176,8 @@ runs:
       if: inputs.mode == 'setup'
       shell: bash
       env:
-        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-        INDEX_DIR: .pr-review-index
+        REVIEW_API_KEY: ${{ inputs.api-key || inputs.anthropic-api-key }}
+        INDEX_DIR: .architecture-review-index
         FASTEMBED_CACHE_PATH: .fastembed-cache
         BASELINE_DIR: ${{ runner.temp }}/architecture-baseline
         REVIEW_MODEL: ${{ inputs.model }}
@@ -207,8 +212,8 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         PR_FILES_JSON: ${{ steps.files.outputs.path }}
-        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-        INDEX_DIR: .pr-review-index
+        REVIEW_API_KEY: ${{ inputs.api-key || inputs.anthropic-api-key }}
+        INDEX_DIR: .architecture-review-index
         FASTEMBED_CACHE_PATH: .fastembed-cache
         REVIEW_MODEL: ${{ inputs.model }}
         REVIEW_LOW: ${{ inputs.low-findings }}

@@ -32,7 +32,7 @@ MAX_CYCLES_SHOWN = 3
 PROMPT_CHAR_CAP = 6000
 SKIP_DIRS = {".git", ".github", "node_modules", "__pycache__", ".venv", "venv", "env",
              ".tox", ".mypy_cache", ".pytest_cache", "build", "dist", "site-packages",
-             ".eggs", ".pr-review-index", ".fastembed-cache"}  # last two: our caches, restored into the checkout
+             ".eggs", ".architecture-review-index", ".fastembed-cache"}  # last two: our caches, restored into the checkout
 
 _SAFE_PATH = re.compile(r"[^A-Za-z0-9_./-]")
 

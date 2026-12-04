@@ -1,6 +1,6 @@
 """M6: repo-declared architecture rules, checked deterministically.
 
-Rules file: .pr-review.yml at the repo root, e.g.
+Rules file: .architecture-review.yml at the repo root (v1.0.0's .pr-review.yml still works), e.g.
 
     layers:            # top to bottom; a layer may import only layers below it
       - shop.api
@@ -29,7 +29,8 @@ import yaml
 
 from structure import _dotted_chain, module_name, repo_views, safe_label, safe_path
 
-CONFIG = ".pr-review.yml"
+CONFIG = ".architecture-review.yml"
+OLD_CONFIG = ".pr-review.yml"  # the v1.0.0 name: still read when CONFIG is absent
 MAX_CONFIG_BYTES = 20_000
 MAX_LAYERS = 50
 MAX_FORBIDDEN = 100
@@ -50,23 +51,31 @@ def _clean_why(s):
     return s.replace("://", ":​//").replace("www.", "www​.")
 
 
+def config_name(repo_root):
+    """The rules file this repo uses: CONFIG, or the v1.0.0 name when only that one exists."""
+    if not os.path.lexists(os.path.join(repo_root, CONFIG)) and os.path.lexists(os.path.join(repo_root, OLD_CONFIG)):
+        return OLD_CONFIG
+    return CONFIG
+
+
 def load_rules(repo_root):
     """(rules, notes). rules is None when there is no usable config.
     notes are short, safe strings for the comment (problems with the file)."""
-    path = os.path.join(repo_root, CONFIG)
+    name = config_name(repo_root)
+    path = os.path.join(repo_root, name)
     if not os.path.exists(path):
         return None, []
     if os.path.islink(path) or not os.path.isfile(path):
-        return None, [f"{CONFIG} is not a regular file; rules not checked"]
+        return None, [f"{name} is not a regular file; rules not checked"]
     if os.path.getsize(path) > MAX_CONFIG_BYTES:
-        return None, [f"{CONFIG} is larger than {MAX_CONFIG_BYTES // 1000} KB; rules not checked"]
+        return None, [f"{name} is larger than {MAX_CONFIG_BYTES // 1000} KB; rules not checked"]
     try:
         with open(path, encoding="utf-8") as fh:
             data = yaml.safe_load(fh)
     except (yaml.YAMLError, UnicodeDecodeError):
-        return None, [f"{CONFIG} is not valid YAML; rules not checked"]
+        return None, [f"{name} is not valid YAML; rules not checked"]
     if not isinstance(data, dict):
-        return None, [f"{CONFIG} must be a mapping with `layers` and/or `forbidden`; rules not checked"]
+        return None, [f"{name} must be a mapping with `layers` and/or `forbidden`; rules not checked"]
 
     notes = []
     unknown = sorted(str(k) for k in data if k not in ("layers", "forbidden"))
@@ -103,7 +112,7 @@ def load_rules(repo_root):
         notes.append(f"only the first {MAX_FORBIDDEN} forbidden rules are used")
 
     if not layers and not forbidden:
-        return None, notes + [f"{CONFIG} has no usable rules"]
+        return None, notes + [f"{name} has no usable rules"]
     return {"layers": layers, "forbidden": forbidden}, notes
 
 
@@ -274,10 +283,10 @@ def check(repo_root, pr_files, views=None):
     views: structure.repo_views() if the caller already parsed the repo (M8)."""
     t0 = time.monotonic()
     rules, notes = load_rules(repo_root)
-    config_in_pr = any(CONFIG in (f.get("filename"), f.get("previous_filename")) for f in pr_files)
+    config_in_pr = any({CONFIG, OLD_CONFIG} & {f.get("filename"), f.get("previous_filename")} for f in pr_files)
     if rules is None and not notes:
         return None
-    base_ctx = {"notes": notes, "config_in_pr": config_in_pr, "violations": []}
+    base_ctx = {"config": config_name(repo_root), "notes": notes, "config_in_pr": config_in_pr, "violations": []}
     if rules is None:
         return {"status": "error", **base_ctx}
 
@@ -345,7 +354,7 @@ def prompt_block(ctx):
     if not ctx or ctx.get("status") != "ok" or not ctx["violations"]:
         return ""
     lines = ["<rules>",  # what to do with these is in the system prompt (one place)
-             "Rule violations this PR adds (from the repository's .pr-review.yml on main):"]
+             f"Rule violations this PR adds (from the repository's {ctx.get('config', CONFIG)} on main):"]
     for v in ctx["violations"][:MAX_SHOWN]:
         where, dst, rule, why = _line(v)
         lines.append(f"- {where} imports {dst}: {rule}" + (f" (reason: {why})" if why else ""))
@@ -362,13 +371,13 @@ def render_md(ctx):
     e = lambda s: s.replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
     out = ["", "### Architecture rules", ""]
     if ctx["config_in_pr"]:
-        out += [f"_This PR edits `{CONFIG}`; the rules from main were used._", ""]
+        out += ["_This PR edits the rules file; the rules from main were used._", ""]
     if ctx["status"] != "ok":
         out += [f"_{e(n)}_" for n in ctx["notes"]] + [""]
         return "\n".join(out)
     vs = ctx["violations"]
     if vs:
-        out += [f"{len(vs)} new violation(s) of `{CONFIG}`:", "",
+        out += [f"{len(vs)} new violation(s) of `{ctx.get('config', CONFIG)}`:", "",
                 "| Where | Import | Rule broken | Why |", "|---|---|---|---|"]
         for v in vs[:MAX_SHOWN]:
             where, dst, rule, why = _line(v)

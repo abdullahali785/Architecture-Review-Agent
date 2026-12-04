@@ -43,7 +43,7 @@ module.exports = async ({ github, context, core }) => {
     core.warning(`Could not read previous findings (${e.message}); reviewing without them.`);
   }
 
-  // NEW (M8): the last complete review's fingerprint, so Claude isn't called again when
+  // NEW (M8): the last complete review's fingerprint, so the AI isn't called again when
   // nothing reviewable changed. Never fatal: a failure just means a normal review.
   let previousReview = null;
   try {

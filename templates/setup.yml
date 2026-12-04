@@ -1,5 +1,5 @@
 # Copy to .github/workflows/setup.yml. Run it once by hand (Actions tab -> "Run workflow") to
-# review what is already on your default branch. Needs the ANTHROPIC_API_KEY secret.
+# review what is already on your default branch. Needs the AI_API_KEY secret.
 name: Architecture baseline
 
 on:
@@ -24,5 +24,5 @@ jobs:
       - uses: abdullahali785/Architecture-Review-Agent@v1
         with:
           mode: setup
-          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          api-key: ${{ secrets.AI_API_KEY }}
           full-review: ${{ inputs.full-review }}

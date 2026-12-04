@@ -1,4 +1,4 @@
-# Copy to .github/workflows/pr-review.yml. Needs the ANTHROPIC_API_KEY secret.
+# Copy to .github/workflows/architecture-review.yml. Needs the AI_API_KEY secret.
 # If you change review-label, change it in the `if:` line too.
 name: Architecture Review Agent
 
@@ -19,7 +19,7 @@ jobs:
       contents: read
       pull-requests: write
     concurrency:
-      group: pr-review-${{ github.event.pull_request.number }}
+      group: architecture-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
       # Checks out the BASE branch (trusted code). Never add a `ref:` to the PR's code.
@@ -29,4 +29,4 @@ jobs:
       - uses: abdullahali785/Architecture-Review-Agent@v1
         with:
           mode: review
-          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          api-key: ${{ secrets.AI_API_KEY }}

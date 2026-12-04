@@ -4,21 +4,19 @@ The workflow on main sets these (later: action inputs); a PR can't change them. 
 is checked. Unset or empty -> the default, silently. Invalid -> the default (or the nearest
 allowed number) plus a short note for the summary comment. Never raises.
 
-    REVIEW_MODEL        Claude model id                       default claude-sonnet-5-5
+    REVIEW_MODEL        AI model id                           default models.DEFAULT
     REVIEW_LOW          folded | summary | off                default folded
-    REVIEW_MAX_BATCHES  Claude calls per review, 1-8          default 1
+    REVIEW_MAX_BATCHES  AI calls per review, 1-8              default 1
     REVIEW_HUGE_PR      changed symbols before the large-PR note, 1-1000   default 50
-    SETUP_MAX_CALLS     Claude calls for the setup run's hotspot review, 1-50  default 20
+    SETUP_MAX_CALLS     AI calls for the setup run's hotspot review, 1-50  default 20
     SETUP_FULL_REVIEW   setup run also reviews every file: true | false   default false
     SETUP_MAX_COST      stop the full review if its estimate is above this many USD, 0.5-500  default 10
 """
 import os
-import re
+
+import models  # the AI provider: default model and id check
 
 NOTES = []  # shown once under the design review; never echo the raw value (keeps the comment clean)
-
-_MODEL_ID = re.compile(r"^claude-[a-z0-9][a-z0-9.-]{0,60}$")
-
 
 def _raw(name):
     v = os.environ.get(name)
@@ -76,13 +74,13 @@ def _model(name, default):
     v = _raw(name)
     if v is None:
         return default
-    if _MODEL_ID.match(v):
+    if models.valid(v):
         return v
-    NOTES.append(f"{name} is not a Claude model id; used {default}")
+    NOTES.append(f"{name} is not a supported model id; used {default}")
     return default
 
 
-MODEL = _model("REVIEW_MODEL", "claude-sonnet-5-5")
+MODEL = _model("REVIEW_MODEL", models.DEFAULT)
 LOW_MODE = _choice("REVIEW_LOW", "folded", ("folded", "summary", "off"))
 MAX_BATCHES = _int("REVIEW_MAX_BATCHES", 1, 1, 8)
 HUGE_PR = _int("REVIEW_HUGE_PR", 50, 1, 1000)

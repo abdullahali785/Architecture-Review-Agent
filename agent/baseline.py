@@ -13,16 +13,14 @@ import tempfile
 
 import config
 import guidelines
+import models
 import review
 from llm_review import (MAX_PROMPT_CHARS, MAX_SNIPPET_LINES, MAX_SYMBOLS, SEVERITIES, _md_safe,
                         evidence_line, llm_review, risk_ranker)
 from retrieve import retrieve
-from rules import CONFIG, check as check_rules
+from rules import CONFIG, check as check_rules, config_name
 from structure import _walk_disk, build_context, is_test_path, repo_views, safe_label, safe_path
 
-# USD per million tokens (in, out). Unknown models are priced as Sonnet; the estimate says so.
-PRICES = {"claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0),
-          "claude-haiku-5-5": (0.10, 0.50), "claude-fable-5-2": (8.0, 40.0)}
 CALL_OVERHEAD_TOKENS = 3000    # system prompt + schema + metadata per call (eval Nov 24: ~2.9k)
 OUTPUT_TOKENS_PER_CALL = 1000  # findings + thinking (eval: 300-1500)
 TOP = 5
@@ -50,9 +48,10 @@ def estimate(symbols, files_by_name, model=None):
     calls = max(math.ceil(len(symbols) / MAX_SYMBOLS), math.ceil(chars / MAX_PROMPT_CHARS), 1 if symbols else 0)
     tin, tout = calls * CALL_OVERHEAD_TOKENS + chars // 4, calls * OUTPUT_TOKENS_PER_CALL
     model = model or config.MODEL
-    pin, pout = PRICES.get(model, PRICES["claude-sonnet-5-5"])
+    priced_as = model if model in models.PRICES else models.DEFAULT  # unknown: priced as the default; the estimate says so
+    pin, pout = models.PRICES[priced_as]
     return {"calls": calls, "tokens_in": tin, "tokens_out": tout, "usd": round(tin * pin / 1e6 + tout * pout / 1e6, 2),
-            "priced_as": model if model in PRICES else "claude-sonnet-5-5"}
+            "priced_as": priced_as}
 
 
 def run(root, index_dir=None, client=None, embed=None):
@@ -63,8 +62,9 @@ def run(root, index_dir=None, client=None, embed=None):
     targets = [s for s in symbols if not is_test_path(s["file"])]
 
     empty = tempfile.mkdtemp()  # the "before": nothing, plus main's rules file
-    if os.path.isfile(os.path.join(root, CONFIG)):
-        shutil.copy(os.path.join(root, CONFIG), os.path.join(empty, CONFIG))
+    rules_file = config_name(root)
+    if os.path.isfile(os.path.join(root, rules_file)):
+        shutil.copy(os.path.join(root, rules_file), os.path.join(empty, rules_file))
     try:
         views = repo_views(empty, files)  # parsed once, shared
         structure = build_context(empty, files, symbols, views=views)
