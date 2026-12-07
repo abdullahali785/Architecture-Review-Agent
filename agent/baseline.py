@@ -21,8 +21,12 @@ from retrieve import retrieve
 from rules import CONFIG, check as check_rules, config_name
 from structure import _walk_disk, build_context, is_test_path, repo_views, safe_label, safe_path
 
-CALL_OVERHEAD_TOKENS = 3000    # system prompt + schema + metadata per call (eval Nov 24: ~2.9k)
-OUTPUT_TOKENS_PER_CALL = 1000  # findings + thinking (eval: 300-1500)
+# Calibrated on a real setup run (Dec 3, this repo: 13 calls, 182k chars of code): 143k input
+# tokens without similar-code context (0.79 per char of code); that context adds ~50% to the
+# prompt -> 1.2. Output: 21.7k tokens = ~1,700 per call. Each call costs at least the fixed part.
+IN_TOKENS_PER_CODE_CHAR = 1.2
+CALL_OVERHEAD_TOKENS = 3000    # minimum per call: system prompt + schema + metadata
+OUTPUT_TOKENS_PER_CALL = 1700
 TOP = 5
 RANK = {s: i for i, s in enumerate(SEVERITIES)}
 
@@ -46,12 +50,10 @@ def estimate(symbols, files_by_name, model=None):
         src = (files_by_name[s["file"]]["content"] or "").splitlines()[s["lines"][0] - 1:s["lines"][1]]
         chars += len("\n".join(src[:MAX_SNIPPET_LINES]))
     calls = max(math.ceil(len(symbols) / MAX_SYMBOLS), math.ceil(chars / MAX_PROMPT_CHARS), 1 if symbols else 0)
-    tin, tout = calls * CALL_OVERHEAD_TOKENS + chars // 4, calls * OUTPUT_TOKENS_PER_CALL
-    model = model or config.MODEL
-    priced_as = model if model in models.PRICES else models.DEFAULT  # unknown: priced as the default; the estimate says so
-    pin, pout = models.PRICES[priced_as]
-    return {"calls": calls, "tokens_in": tin, "tokens_out": tout, "usd": round(tin * pin / 1e6 + tout * pout / 1e6, 2),
-            "priced_as": priced_as}
+    tin = max(calls * CALL_OVERHEAD_TOKENS, math.ceil(chars * IN_TOKENS_PER_CODE_CHAR))
+    tout = calls * OUTPUT_TOKENS_PER_CALL
+    usd, priced_as = models.cost(model or config.MODEL, tin, tout)  # unknown model: priced as the default; the estimate says so
+    return {"calls": calls, "tokens_in": tin, "tokens_out": tout, "usd": usd, "priced_as": priced_as}
 
 
 def run(root, index_dir=None, client=None, embed=None):
@@ -84,7 +86,7 @@ def run(root, index_dir=None, client=None, embed=None):
             mode, calls, pool = "full", est["calls"], ranked
     try:
         retrieval = retrieve(root, index_dir, [by_name[p] for p in sorted({s["file"] for s in pool})], pool,
-                             embed=embed, structure=structure)
+                             embed=embed, structure=structure, whole_repo=True)
     except Exception as e:  # similar-code search is optional, as in PR reviews
         print(f"[retrieve] skipped: {type(e).__name__}: {e}")
         retrieval = None
@@ -94,8 +96,11 @@ def run(root, index_dir=None, client=None, embed=None):
     gl = guidelines.load(root, [])  # repo-wide guideline files (nested ones are per-PR)
     rep = {}
     if pool:
+        e = estimate(pool, by_name)  # logged next to the real usage, to keep the calibration honest
+        print(f"[setup] estimate for this review: {e['calls']} call(s), ~{e['tokens_in']:,} in / "
+              f"{e['tokens_out']:,} out tokens, ~${e['usd']:.2f}")
         llm_review(pool, by_name, client=client, structure=structure, retrieval=retrieval, rules=rules,
-                   report=rep, batches=calls, max_findings=8 * calls, guidelines=gl)
+                   report=rep, batches=calls, max_findings=8 * calls, guidelines=gl, existing=True)
 
     st_by = {(x["file"], x["symbol"]): x for x in (structure or {}).get("symbols", [])}
     sym_by = {(s["file"], s["symbol"]): s for s in symbols}
@@ -111,6 +116,7 @@ def run(root, index_dir=None, client=None, embed=None):
                          "fan_in": st_by.get((f["file"], f["symbol"]), {}).get("fan_in", 0),
                          "size": s["lines"][1] - s["lines"][0] + 1})
     findings.sort(key=lambda f: (RANK[f["severity"]], -f["fan_in"], -f["size"], f["file"], f["line"]))
+    findings = drop_mirrors(findings)
     top = [f for f in findings if f["category"] != "suspicious-instruction"][:TOP]
     return {"mode": mode, "notes": notes + ([rep["note"]] if rep.get("note") else []), "estimate": est,
             "files": len(files), "symbols": len(targets), "reviewed": rep.get("reviewed", 0),
@@ -119,6 +125,33 @@ def run(root, index_dir=None, client=None, embed=None):
             "rules_status": None if rules is None else rules.get("status"),
             "cycles": (structure or {}).get("cycles", []), "findings": findings, "top": top,
             "suspicious": [f for f in findings if f["category"] == "suspicious-instruction"]}
+
+
+def _top_level(ref):
+    path, q = ref.rsplit("::", 1)
+    return f"{path}::{q.split('.')[0]}"
+
+
+def drop_mirrors(findings):
+    """Setup searches every symbol, so a copied pair is found from both sides (A cites B and
+    B cites A). Keep the first (findings come sorted: most severe, most used); drop its mirror.
+    One point, one place."""
+    kept, out = [], []
+    for f in findings:
+        if f["category"] == "duplicate-logic":
+            me, mine = f"{f['file']}::{f['symbol']}", {_top_level(r) for r in f["references"]}
+            if any(f"{k['file']}::{k['symbol']}" in mine and me in {_top_level(r) for r in k["references"]} for k in kept):
+                print(f"[setup] {_ref(me)}: same duplicate already reported from the other side; dropped")
+                continue
+            kept.append(f)
+        out.append(f)
+    return out
+
+
+def _ref(x):
+    """'path::qualname' -> `path:qualname`, as the PR comment shows it."""
+    path, q = x.rsplit("::", 1) if "::" in x else (x, "")
+    return f"`{safe_path(path)}:{safe_label(q)}`" if q else f"`{safe_path(path)}`"
 
 
 # ---------------------------------------------------------------- rendering
@@ -135,7 +168,8 @@ def _row(f):
 
 def _coverage(r):
     what = "all of them" if r["reviewed"] >= r["symbols"] else "the riskiest first"
-    used = f" · {r['usage'][0] + r['usage'][1]:,} tokens" if r.get("usage") else ""
+    used = (f" · {r['usage'][0] + r['usage'][1]:,} tokens (≈ ${models.cost(config.MODEL, *r['usage'])[0]:.2f})"
+            if r.get("usage") else "")
     return f"Reviewed {r['reviewed']} of {r['symbols']} functions/classes ({what}) in {r['files']} files{used}."  # tests excluded
 
 
@@ -177,7 +211,7 @@ def render_md(r, commit):
         if f["file"] != current:
             current = f["file"]
             out += ["", f"### `{safe_path(current)}`", ""]
-        refs = f" (see {', '.join('`' + safe_path(x) + '`' for x in f['references'])})" if f["references"] else ""
+        refs = f" (see {', '.join(_ref(x) for x in f['references'])})" if f["references"] else ""
         refs += f" (breaks `{safe_path(f['guideline']['path'])}:{f['guideline']['line']}`)" if f.get("guideline") else ""
         out.append(f"- {ICON[f['severity']]} **{f['category']}** · {f['severity']} · `{safe_label(f['symbol'])}` "
                    f"line {f['line']}: {_md_safe(f['message'])}{refs} **Fix:** {_md_safe(f['suggestion'])}")

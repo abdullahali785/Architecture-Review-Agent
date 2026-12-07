@@ -277,8 +277,9 @@ class Repo:
 
 # ---------------------------------------------------------------- reference scan
 
-_SKIP_SUBTREES = {"import_statement", "import_from_statement", "future_import_statement",
-                  "string", "comment"}
+# Strings are NOT skipped: the parser keeps their text as plain string_content (never an
+# identifier), and an f-string's {...} holds real code, e.g. f"{safe_path(p)}" calls safe_path.
+_SKIP_SUBTREES = {"import_statement", "import_from_statement", "future_import_statement", "comment"}
 
 
 def _dotted_chain(node):

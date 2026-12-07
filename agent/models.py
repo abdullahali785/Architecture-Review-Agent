@@ -3,7 +3,8 @@ model or another provider means editing this file (plus the `model` default in a
 which a test keeps equal to DEFAULT). The rest of the agent only sees these names:
 
     DEFAULT          model used when REVIEW_MODEL is unset
-    PRICES           USD per million tokens (in, out), for the setup run's cost estimate
+    PRICES           USD per million tokens (in, out)
+    cost(model, i, o)  -> (USD, model it was priced as); unknown models are priced as DEFAULT
     valid(model)     True if `model` looks like an id this provider accepts
     api_key()        the key from REVIEW_API_KEY (the action sets it), or None
     client()         an SDK client for the review calls
@@ -23,6 +24,12 @@ _ID = re.compile(r"^claude-[a-z0-9][a-z0-9.-]{0,60}$")
 
 def valid(model):
     return bool(_ID.match(model))
+
+
+def cost(model, tokens_in, tokens_out):
+    priced_as = model if model in PRICES else DEFAULT
+    pin, pout = PRICES[priced_as]
+    return round(tokens_in * pin / 1e6 + tokens_out * pout / 1e6, 2), priced_as
 
 
 def api_key():

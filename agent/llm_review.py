@@ -310,13 +310,13 @@ def _cap_total(findings, limit=None):
     return out
 
 
-def _review_call(client, batch, refs, structure, rules, outlines=None, previous=None, guidelines=None):  # M8: guidelines
+def _review_call(client, batch, refs, structure, rules, outlines=None, previous=None, guidelines=None, existing=False):
     """NEW (M7, was inline in llm_review): one AI call for one batch. Never raises.
     Returns {"findings", "dropped", "usage", "note"}; note is set when this call failed."""
     out = {"findings": [], "dropped": [], "usage": None, "note": None}
     nonce = secrets.token_hex(8)
     ids, ref_ids = [c["id"] for c in batch], [r["id"] for r in refs]
-    user = _build_user_message(batch, nonce, structure, refs, rules, outlines, previous, guidelines)
+    user = _build_user_message(batch, nonce, structure, refs, rules, outlines, previous, guidelines, existing)
     try:
         text, stop, out["usage"] = models.call(client, MODEL, SYSTEM_PROMPT, user,
                                                _findings_schema(ids, ref_ids, bool(guidelines)), MAX_OUTPUT_TOKENS)
@@ -354,12 +354,13 @@ def _redact(text, nonce):
 
 
 def _build_user_message(chosen, nonce, structure=None, refs=(), rules=None,
-                        outlines=None, previous=None, guidelines=None):  # M4b: structure; M5: refs; M6: rules; M7: outlines, previous
+                        outlines=None, previous=None, guidelines=None, existing=False):  # M4b: structure; M5: refs; M6: rules; M7: outlines, previous
     # CHANGED (M7): file paths are PR-author text; cleaned before they sit under "trusted metadata"
     listing = [{**{k: c[k] for k in ("id", "file", "symbol", "type", "change_kind", "lines")},
                 "file": safe_path(c["file"])} for c in chosen]
     parts = [
         f"NONCE for this review: {nonce}",
+        *(["This is existing code on main, not a pull request: nothing below is new or changed."] if existing else []),
         "Changed symbols (trusted metadata from the review pipeline):",
         "[\n" + ",\n".join(json.dumps(x) for x in listing) + "\n]",  # one line per symbol
     ]
@@ -743,10 +744,11 @@ def inline_comments(chosen, findings, files_by_name, refs=(), previous=None):  #
 # ---- Entry point ------------------------------------------------------------
 def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=None, rules=None,
                report=None, previous=None, batches=None, max_findings=None,
-               previous_review=None, guidelines=None):  # M8: batches, max_findings, previous_review, guidelines
+               previous_review=None, guidelines=None, existing=False):  # M8: batches, max_findings, previous_review, guidelines
     """Returns (markdown_section, inline_comments). Never raises; failures become a note
     and an empty inline list. report (M7, optional): a dict filled with the raw results
-    (note, findings, usage, ...) for the eval; the workflow doesn't pass one."""
+    (note, findings, usage, ...) for the eval; the workflow doesn't pass one.
+    existing: the setup run reviews code already on main, not a PR (the AI is told so)."""
     report = {} if report is None else report
     previous = load_previous(previous, files_by_name)  # NEW (M7): open findings from earlier runs
     # NEW (M7): what this run reviewed, for flagging stale inline threads (post-inline.js).
@@ -810,7 +812,7 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
         fp.update(part.encode())
     for b, r, o in zip(batches, refs_per, outlines_per):
         same = [{**c, "lines": [0, 0]} for c in b]
-        fp.update(_build_user_message(same, "0" * 16, structure, r, rules, o, None, guidelines).encode())
+        fp.update(_build_user_message(same, "0" * 16, structure, r, rules, o, None, guidelines, existing).encode())
         fp.update(json.dumps(_findings_schema([c["id"] for c in b], [x["id"] for x in r], bool(guidelines)),
                              sort_keys=True).encode())
     report["fingerprint"] = fp.hexdigest()[:16]
@@ -828,7 +830,7 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     if client is None:
         client = models.client()
 
-    jobs = [functools.partial(_review_call, client, b, r, structure, rules, o, previous, guidelines)
+    jobs = [functools.partial(_review_call, client, b, r, structure, rules, o, previous, guidelines, existing)
             for b, r, o in zip(batches, refs_per, outlines_per)]
     if len(jobs) == 1:
         results = [jobs[0]()]

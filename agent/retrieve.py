@@ -148,9 +148,11 @@ def _unavailable(reason, t0, **stats):
             "stats": {"seconds": round(time.monotonic() - t0, 2), **stats}}
 
 
-def retrieve(repo_root, index_dir, pr_files, results, embed=None, structure=None):  # M7: structure
+def retrieve(repo_root, index_dir, pr_files, results, embed=None, structure=None, whole_repo=False):
     """pr_files: [{filename, status, content?, previous_filename?}]; results: M1 symbols.
-    Returns a dict; status "ok" or "unavailable" (never raises for a missing index)."""
+    Returns a dict; status "ok" or "unavailable" (never raises for a missing index).
+    whole_repo (setup run): every symbol is a query, so other queried symbols stay candidates.
+    In a PR review they are skipped (already in the prompt); in setup that would skip everything."""
     t0 = time.monotonic()
     if not index_dir:
         return _unavailable("INDEX_DIR not set", t0)
@@ -212,7 +214,7 @@ def retrieve(repo_root, index_dir, pr_files, results, embed=None, structure=None
         qvec = ovecs[q["row"]]
         # Other files only here: the shared "# file:" header would inflate same-file similarity.
         # Same-file code is handled below, without the header (M7).
-        skip = lambda path, ch, own=r["file"]: path == own or is_changed(path, ch)
+        skip = lambda path, ch, own=r["file"]: path == own or (not whole_repo and is_changed(path, ch))
         # NEW (M7): a changed class is also searched by each of its changed methods (a class
         # summary can't match a copied method body). Same scoring as above for other files.
         meths, changed_m = [], []
@@ -243,11 +245,11 @@ def retrieve(repo_root, index_dir, pr_files, results, embed=None, structure=None
 
         # NEW (M7): same-file code (see SAME_FILE_FLOOR). Query: the changed function, or a
         # changed class's changed methods. Candidates: the file's other functions and methods,
-        # minus other changed symbols (their code is already in the prompt).
+        # minus other changed symbols (their code is already in the prompt), unless whole_repo.
         qs = [q] if q["kind"] == "function" else changed_m
         fchunks = [c for c in overlay[r["file"]][0] if c["kind"] in ("function", "method")]
         cands = [c for c in fchunks if c not in qs and
-                 not (is_changed(r["file"], c) and c["qualname"].split(".")[0] != r["symbol"])]
+                 not (not whole_repo and is_changed(r["file"], c) and c["qualname"].split(".")[0] != r["symbol"])]
         same, same_best = [], None
         if qs and cands and _ensure_nh(nh, r["file"], fchunks, overlay[r["file"]][1], embed, same_budget):
             for c in cands:

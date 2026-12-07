@@ -64,9 +64,9 @@ forbidden:
 ## Cost
 
 You pay your AI provider (Anthropic) directly; there is no subscription. A typical review is one call:
-about **$0.01**. Pushes that don't change reviewable code cost nothing. The setup review of
-the riskiest code is about $0.20–0.40; a full review of a 100k-line repo is about $4–6 and
-shows its estimate first.
+about **$0.01–0.03**. Pushes that don't change reviewable code cost nothing. The setup review of
+the riskiest code is about $1 (at most ~$3 with the default 20 calls); a full review of a
+100k-line repo is about $8–12 and shows its estimate first (it is skipped above `max-cost`).
 
 ## Security
 
