@@ -28,6 +28,11 @@ it comments only when something is worth a reviewer's time.
 3. Run **Index main** once, then **Architecture baseline** (Actions tab → Run workflow).
    Open a pull request: the review appears as a comment.
 
+The baseline run reviews the code already on your default branch and shows the top problems in
+the run summary (full report as a downloadable artifact):
+
+![Architecture baseline run summary: the top 5 design problems with where, problem and fix](docs/baseline.png)
+
 ## Settings
 
 All optional, set under `with:` in `architecture-review.yml` (or `setup.yml` for the setup ones).
