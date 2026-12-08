@@ -11,6 +11,8 @@ it comments only when something is worth a reviewer's time.
   that shows every point it lost and why. Design only: no tests or CI are run.
 - **A short findings table**, one row per root cause, with a suggested fix.
 - **Inline comments** on the line the problem is on (at most one per function).
+- **Only this PR's problems count.** Problems on lines the PR didn't change are listed in a
+  collapsed "Already on main" section: no inline comments, no effect on merge confidence.
 - **Architecture rules** you declare in `.architecture-review.yml`, checked by code, not AI.
 - **Your team's own rules** from `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md` and similar files,
   cited when broken (`breaks AGENTS.md:4`).

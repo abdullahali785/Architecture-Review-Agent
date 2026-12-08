@@ -522,7 +522,7 @@ def _finding_row(f, by_id, by_ref):  # CHANGED (M5): by_ref
 
 
 def render(chosen, findings, skipped, injection_hits, usage, note=None, refs=(), context_hits=(),
-           minor=(), calls=1, failed_calls=None):  # CHANGED (M5); M7: minor, calls, failed_calls
+           minor=(), calls=1, failed_calls=None, old=()):  # CHANGED (M5); M7: minor, calls, failed_calls; M8.5: old
     by_id = {c["id"]: c for c in chosen}
     by_ref = {r["id"]: r for r in refs}  # NEW (M5)
     sev_rank = {s: i for i, s in enumerate(SEVERITIES)}
@@ -581,6 +581,11 @@ def render(chosen, findings, skipped, injection_hits, usage, note=None, refs=(),
         out.append("")
         if any(f["severity"] == "low" for f in findings):
             out += ["<sub>⚪ low findings appear only here, never as inline threads.</sub>", ""]
+    if old and not note:  # NEW (M8.5): see split_preexisting
+        out += [f"<details><summary>Already on main, not from this PR ({len(old)})</summary>", "",
+                "Problems on lines this PR didn't change. Not counted in merge confidence, no inline comments.", "",
+                *TABLE_HEAD, *[_finding_row(f, by_id, by_ref) for f in sorted(old, key=lambda f: sev_rank[f["severity"]])],
+                "", "</details>", ""]
 
     meta = [f"`{MODEL}`", f"{len(chosen)} symbol(s) reviewed" + (f" in {calls} calls" if calls > 1 else "")]
     if failed_calls:  # NEW (M7): some calls failed, the rest still count
@@ -657,6 +662,49 @@ def evidence_line(c, evidence, files_by_name, commentable):
     if len(hits) != 1 or hits[0] not in commentable:
         return None
     return hits[0]
+
+
+# NEW (M8.5): a finding whose evidence is on a line this PR didn't write is about code that was
+# already on main (EBITDA PR #1: a 2-line fix got 4 findings on untouched lines, 7/10). Decided by
+# our code, not the AI: such findings go to a collapsed section, get no inline comment and don't
+# lower merge confidence. Unplaced evidence -> treated as from this PR (nothing hidden on a guess).
+ABOUT_THE_CHANGE = {"api-compatibility", "dependency-cycle", "suspicious-instruction"}
+
+
+def _written_lines(patch):
+    """New-side line numbers of the '+' lines: the lines this PR wrote."""
+    out, n = set(), None
+    for raw in (patch or "").splitlines():
+        m = HUNK_HEADER.match(raw)
+        if m:
+            n = int(m.group(1))
+            continue
+        if n is None or raw.startswith("\\") or raw.startswith("-"):
+            continue
+        if raw.startswith("+"):
+            out.add(n)
+        n += 1
+    return out
+
+
+def split_preexisting(findings, by_sid, files_by_name):
+    """(from this PR, already on main). Already on main = the evidence quote is found on exactly
+    one line of the symbol and this PR didn't write that line."""
+    new, old = [], []
+    for f in findings:
+        c = by_sid.get(f["symbol_id"])
+        if c is None or f["category"] in ABOUT_THE_CHANGE:
+            new.append(f)
+            continue
+        start, end = c["lines"]
+        at = evidence_line(c, f.get("evidence"), files_by_name, set(range(start, end + 1)))
+        if at is not None and at not in _written_lines((files_by_name.get(c["file"]) or {}).get("patch")):
+            print(f"[llm] {f['symbol_id']} {f['category']}: evidence on line {at}, not changed by this PR; "
+                  "listed as already on main")
+            old.append(f)
+        else:
+            new.append(f)
+    return new, old
 _HEX12 = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -890,21 +938,26 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     # handler both "does too much" and "copies handle_checkout"; one fix covers both). Its
     # citation is kept on the other finding as "also duplicates ...", its own row is dropped.
     findings = fold_duplicates(findings, sent, files_by_name)
+    old = []
+    if not existing:  # NEW (M8.5): the setup run reviews main itself; everything there is "already on main"
+        findings, old = split_preexisting(findings, sent, files_by_name)
 
     # Comment budget: merge same-root-cause lows, cap lows, lows never go inline.
     id_to_symbol = {c["id"]: {"file": c["file"], "symbol": c["symbol"]} for c in chosen}
     inline_findings, findings, minor, hidden = apply_policy(findings, id_to_symbol)  # CHANGED (M7)
+    _, old, old_minor, old_hidden = apply_policy(old, id_to_symbol)  # NEW (M8.5): lows of old code: logged only
+    hidden = hidden + old_minor + old_hidden
     shown_as = {**{id(f): "table" for f in findings}, **{id(f): "folded" for f in minor},
-                **{id(f): "hidden" for f in hidden}}
-    for f in findings + minor + hidden:  # every finding is logged, including lows nobody sees
+                **{id(f): "hidden" for f in hidden}, **{id(f): "pre-existing" for f in old}}
+    for f in findings + minor + hidden + old:  # every finding is logged, including lows nobody sees
         rel = f" (+{','.join(f['related_ids'])})" if f["related_ids"] else ""
         ref = f" [ref {','.join(f['reference_ids'])}]" if f.get("reference_ids") else ""  # NEW (M5)
         where = "" if shown_as[id(f)] == "table" else f" ({shown_as[id(f)]})"
         print(f"[llm] {f['severity']:6} {f['symbol_id']} {f['category']}{rel}{ref}{where}")
     print(f"[llm] policy: {len(findings)} in summary, {len(minor)} folded, {len(hidden)} hidden (logged only), "
-          f"{len(inline_findings)} eligible for inline")
+          f"{len(old)} already on main, {len(inline_findings)} eligible for inline")
 
-    md = done(chosen, findings, skipped, hits, usage, minor=minor)
+    md = done(chosen, findings, skipped, hits, usage, minor=minor, old=old)
     inline = inline_comments(chosen, inline_findings, files_by_name, all_refs, previous)  # CHANGED (M5, M7)
     # NEW (M7): a medium/high finding kept out of the inline comments because its symbol already
     # has an open thread is most likely that same problem relabelled: that thread stays "raised",
@@ -928,6 +981,6 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
                       "references": [by_ref[r] for r in f.get("reference_ids") or [] if r in by_ref],
                       "guideline": f.get("guideline"), "guideline_quote": f.get("guideline_quote", ""),
                       "message": f["message"], "suggestion": f["suggestion"], "evidence": f.get("evidence", ""),
-                      "shown": shown_as[id(f)]} for f in findings + minor + hidden],  # CHANGED (M7)
+                      "shown": shown_as[id(f)]} for f in findings + minor + hidden + old],  # CHANGED (M7, M8.5)
         "inline": len(inline)})
     return md, inline

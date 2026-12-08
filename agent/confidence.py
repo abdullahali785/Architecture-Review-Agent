@@ -32,7 +32,8 @@ def score(ctx, report, huge_pr):
         if points:
             reasons.append((-points, text))
 
-    design = [f for f in findings if f["category"] != "suspicious-instruction"]
+    # M8.5: findings on lines this PR didn't change are listed, not counted
+    design = [f for f in findings if f["category"] != "suspicious-instruction" and f.get("shown") != "pre-existing"]
     highs = [f for f in design if f["severity"] == "high"]
     meds = [f for f in design if f["severity"] == "medium"]
     names = lambda fs: ", ".join(f"`{safe_label(f['symbol'])}` {f['category']}" for f in fs[:3]) + (" …" if len(fs) > 3 else "")

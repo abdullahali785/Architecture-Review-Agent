@@ -1,8 +1,8 @@
 // Who gets a review (M8). Trusted authors are reviewed automatically; anyone else needs a
 // maintainer to add the review label. It runs inside the action, so a company can't break
 // it by miscopying an `if:` line. Output: run=true|false, a one-line reason, and (M8)
-// remove_label=true when the review ran only because of the label and REVIEW_LABEL_MODE is
-// 'once' (default): one label = one review; a maintainer re-adds it for the next one.
+// remove_label=true when REVIEW_LABEL_MODE is 'once' (default) and the label started this run
+// (or, for an outside PR, is the only reason it runs): one label = one review; re-add it for the next one.
 const ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR',
   'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'NONE']);
 const EVENTS = new Set(['opened', 'synchronize', 'reopened', 'labeled']);
@@ -36,7 +36,10 @@ function decide({ eventName, payload, trustedCsv, label, labelMode }) {
     return { run: false, reason: 'a different label was added', warnings };
   }
   const who = pr.author_association;
-  if (trusted.has(who)) return { run: true, reason: `trusted author (${who})`, warnings };
+  // Adding the label is a "review now" button, for anyone: in 'once' mode it is taken off again,
+  // or a repo that reviews only on `labeled` would need it removed by hand before each re-review.
+  const byLabel = payload.action === 'labeled' && mode === 'once';
+  if (trusted.has(who)) return { run: true, reason: `trusted author (${who})`, warnings, removeLabel: byLabel };
   if ((pr.labels || []).some(l => l.name === label)) {
     return { run: true, reason: `the '${label}' label is on the PR`, warnings, removeLabel: mode === 'once' };
   }
