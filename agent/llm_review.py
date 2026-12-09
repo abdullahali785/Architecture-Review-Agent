@@ -745,8 +745,8 @@ def keep_severity(findings, by_sid, previous, files_by_name):
 
 def inline_comments(chosen, findings, files_by_name, refs=(), previous=None):  # CHANGED (M5): refs; M7: previous
     """One comment per finding, anchored on the line the AI's evidence quote points at when it
-    can be verified (M7), else on the symbol's first commentable line (its def/decorator line
-    whenever that line is in the diff).
+    can be verified (M7), else on the symbol's def/decorator line when the diff shows it, else on
+    the first line the PR wrote in it (M8.5), else its first commentable line.
     CHANGED (M7): at most one open bot thread per symbol. A finding on a symbol that already
     has an open thread under another fingerprint, or a second finding on a symbol this run,
     stays in the summary table only (a relabelled repeat must not open a new thread)."""
@@ -769,8 +769,14 @@ def inline_comments(chosen, findings, files_by_name, refs=(), previous=None):  #
             continue
         used.add(key)
         start, end = c["lines"]
-        ok = _commentable_lines((files_by_name.get(c["file"]) or {}).get("patch"))
-        anchor = next((ln for ln in range(start, end + 1) if ln in ok), None)
+        patch = (files_by_name.get(c["file"]) or {}).get("patch")
+        ok = _commentable_lines(patch)
+        # CHANGED (M8.5): the def line if the diff shows it, else the first line this PR wrote (EBITDA
+        # PR #2 landed on an untouched context line at the top of the hunk), else any visible line.
+        written = _written_lines(patch)
+        anchor = (start if start in ok else
+                  next((ln for ln in range(start, end + 1) if ln in written), None) or
+                  next((ln for ln in range(start, end + 1) if ln in ok), None))
         if anchor is None:
             print(f"[llm] no commentable line for {c['symbol']}; summary only")
             continue
