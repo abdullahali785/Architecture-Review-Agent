@@ -528,7 +528,7 @@ def render(chosen, findings, skipped, injection_hits, usage, note=None, refs=(),
     sev_rank = {s: i for i, s in enumerate(SEVERITIES)}
     flagged = [f for f in findings if f["category"] == "suspicious-instruction"]
     findings = [f for f in findings if f["category"] != "suspicious-instruction"]
-    out = ["## Architecture Review Agent", ""]
+    out = ["## ArchReview", ""]
 
     total = len(chosen) + len(skipped)  # NEW (M7): deterministic, shown even if the LLM call failed
     if total > HUGE_PR:

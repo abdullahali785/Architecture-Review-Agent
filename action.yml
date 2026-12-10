@@ -1,4 +1,4 @@
-name: Architecture Review Agent
+name: ArchReview
 description: Reviews Python pull requests for design and architecture problems with AI, with a merge confidence score.
 author: abdullahali785
 branding:

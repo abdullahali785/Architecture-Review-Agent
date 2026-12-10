@@ -60,7 +60,7 @@ async function postNew(github, core, owner, repo, pr, fresh) {
       owner, repo, pull_number: pr.number,
       commit_id: pr.head.sha,
       event: 'COMMENT', // hard-coded: never APPROVE / REQUEST_CHANGES
-      body: 'Findings from Architecture Review Agent (summary in the main comment).',
+      body: 'Findings from ArchReview (summary in the main comment).',
       comments,
     });
     core.info(`Posted 1 review with ${comments.length} inline comment(s).`);

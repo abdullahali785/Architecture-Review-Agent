@@ -20,7 +20,7 @@
 ## Pinning
 
 `@v1` follows the latest 1.x release. For the strictest setup, pin a full commit SHA instead:
-`uses: abdullahali785/Architecture-Review-Agent@<sha> # v1.0.0`.
+`uses: abdullahali785/archreview@<sha> # v1.0.0`.
 
 ## Reporting a vulnerability
 

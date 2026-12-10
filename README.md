@@ -1,4 +1,4 @@
-# Architecture Review Agent
+# ArchReview
 
 A GitHub Action that reviews Python pull requests for **design and architecture** problems
 with AI: duplicated logic, code that bypasses an existing abstraction, layering breaks,
