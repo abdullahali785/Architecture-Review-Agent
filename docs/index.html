@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Architecture Review Agent: catch design problems before they merge</title>
+  <title>ArchReview: catch design problems before they merge</title>
   <meta name="description" content="An AI reviewer for Python pull requests that looks at architecture, not style: duplicated logic, layering breaks, import cycles, breaking APIs. Runs in your GitHub Actions with your own key.">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-serif:400,400i|schibsted-grotesk:400,500,700|jetbrains-mono:400,500&display=swap">
@@ -12,16 +12,16 @@
 <body>
 
 <header class="topbar">
-  <a class="mark" href="#top" aria-label="Architecture Review Agent, home">
+  <a class="mark" href="#top" aria-label="ArchReview, home">
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 21h26M11 3v26" stroke="currentColor" stroke-width="1"/><circle cx="21" cy="12" r="5" fill="none" stroke="var(--red)" stroke-width="2"/></svg>
-    <span>Architecture Review Agent</span>
+    <span>ArchReview</span>
   </a>
   <nav>
     <a href="#catches">What it catches</a>
     <a href="#how">Install</a>
     <a href="#cost">Cost</a>
     <a href="#faq">FAQ</a>
-    <a class="gh" href="https://github.com/abdullahali785/Architecture-Review-Agent">GitHub</a>
+    <a class="gh" href="https://github.com/abdullahali785/archreview">GitHub</a>
   </nav>
 </header>
 
@@ -84,7 +84,7 @@
       <article class="gh-comment" aria-label="Example summary comment">
         <div class="gh-head"><span class="bot">architecture-review</span> <span class="muted">commented</span></div>
         <div class="gh-body">
-          <h3>Architecture Review Agent</h3>
+          <h3>ArchReview</h3>
           <p><strong>Merge confidence: 7/10</strong> · minor design concerns</p>
           <details open>
             <summary>Why 7/10</summary>
@@ -184,7 +184,7 @@
     <h2>Three steps. About five minutes.</h2>
     <ol class="steps">
       <li><span class="num">1</span><div><h3>Add your key</h3><p>Repository secret <code>AI_API_KEY</code> (Settings → Secrets and variables → Actions).</p></div></li>
-      <li><span class="num">2</span><div><h3>Copy three workflows</h3><p>From <a href="https://github.com/abdullahali785/Architecture-Review-Agent/tree/main/templates"><code>templates/</code></a> into <code>.github/workflows/</code>: the review, the index of your default branch, and the one-time baseline.</p></div></li>
+      <li><span class="num">2</span><div><h3>Copy three workflows</h3><p>From <a href="https://github.com/abdullahali785/archreview/tree/main/templates"><code>templates/</code></a> into <code>.github/workflows/</code>: the review, the index of your default branch, and the one-time baseline.</p></div></li>
       <li><span class="num">3</span><div><h3>Open a pull request</h3><p>Run <em>Index main</em> and <em>Architecture baseline</em> once from the Actions tab. Then every pull request gets a review.</p></div></li>
     </ol>
     <div class="code">
@@ -224,7 +224,7 @@ forbidden:
         <li>Your code goes only to the AI provider's API (Anthropic).</li>
         <li>Rules are read from your default branch, so a pull request can't loosen them.</li>
       </ul>
-      <a class="textlink" href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/SECURITY.md">Read SECURITY.md →</a>
+      <a class="textlink" href="https://github.com/abdullahali785/archreview/blob/main/SECURITY.md">Read SECURITY.md →</a>
     </div>
   </div>
 </section>
@@ -250,18 +250,18 @@ forbidden:
     <h2>Review the design,<br><em>not just the diff.</em></h2>
     <div class="ctas">
       <a class="btn primary" href="https://github.com/marketplace/actions/architecture-review-agent">Install from Marketplace</a>
-      <a class="btn ghost" href="https://github.com/abdullahali785/Architecture-Review-Agent">Read the README</a>
+      <a class="btn ghost" href="https://github.com/abdullahali785/archreview">Read the README</a>
     </div>
   </div>
 </section>
 </main>
 
 <footer class="titleblock">
-  <div><span class="label">Project</span>Architecture Review Agent</div>
-  <div><span class="label">License</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/LICENSE">MIT</a></div>
-  <div><span class="label">Source</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent">GitHub</a></div>
-  <div><span class="label">Releases</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/releases">Changelog</a></div>
-  <div><span class="label">Security</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/SECURITY.md">Report a vulnerability</a></div>
+  <div><span class="label">Project</span>ArchReview</div>
+  <div><span class="label">License</span><a href="https://github.com/abdullahali785/archreview/blob/main/LICENSE">MIT</a></div>
+  <div><span class="label">Source</span><a href="https://github.com/abdullahali785/archreview">GitHub</a></div>
+  <div><span class="label">Releases</span><a href="https://github.com/abdullahali785/archreview/releases">Changelog</a></div>
+  <div><span class="label">Security</span><a href="https://github.com/abdullahali785/archreview/blob/main/SECURITY.md">Report a vulnerability</a></div>
 </footer>
 
 <script>
