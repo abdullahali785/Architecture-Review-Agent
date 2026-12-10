@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture Review Agent: catch design problems before they merge</title>
+  <meta name="description" content="An AI reviewer for Python pull requests that looks at architecture, not style: duplicated logic, layering breaks, import cycles, breaking APIs. Runs in your GitHub Actions with your own key.">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-serif:400,400i|schibsted-grotesk:400,500,700|jetbrains-mono:400,500&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="mark" href="#top" aria-label="Architecture Review Agent, home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 21h26M11 3v26" stroke="currentColor" stroke-width="1"/><circle cx="21" cy="12" r="5" fill="none" stroke="var(--red)" stroke-width="2"/></svg>
+    <span>Architecture Review Agent</span>
+  </a>
+  <nav>
+    <a href="#catches">What it catches</a>
+    <a href="#how">Install</a>
+    <a href="#cost">Cost</a>
+    <a href="#faq">FAQ</a>
+    <a class="gh" href="https://github.com/abdullahali785/Architecture-Review-Agent">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<!-- ============ HERO ============ -->
+<section class="hero sheet">
+  <div class="hero-copy">
+    <p class="label reveal">Sheet 01 · GitHub Action · Python</p>
+    <h1 class="reveal">Catch <em class="redline">design problems</em><br>before they merge.</h1>
+    <p class="lede reveal">An AI reviewer for Python pull requests that looks at architecture, not style: duplicated logic,
+      layering breaks, import cycles, breaking APIs, hidden shared state. It runs in your GitHub Actions with your own key.</p>
+    <div class="ctas reveal">
+      <a class="btn primary" href="https://github.com/marketplace/actions/architecture-review-agent">Install from Marketplace</a>
+      <a class="btn ghost" href="#review">See a review ↓</a>
+    </div>
+    <ul class="facts reveal">
+      <li>Free, MIT</li><li>No account</li><li>~$0.01–0.03 per review</li><li>Your own AI key</li>
+    </ul>
+  </div>
+
+  <!-- the drawing: a module plan with a redline -->
+  <figure class="plan reveal" aria-label="Diagram: the API layer reaching past the orders layer straight into the database, marked in red">
+    <svg viewBox="0 0 540 360">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#cfe3ff"/></marker>
+        <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker>
+      </defs>
+      <g class="ink">
+        <rect x="120" y="20" width="180" height="56"/><text x="210" y="53">shop.api</text>
+        <rect x="120" y="150" width="180" height="56"/><text x="210" y="183">shop.orders</text>
+        <rect x="120" y="280" width="180" height="56"/><text x="210" y="313">shop.db</text>
+        <path d="M210 76V146" marker-end="url(#arr)"/>
+        <path d="M210 206V276" marker-end="url(#arr)"/>
+      </g>
+      <g class="dim">
+        <path d="M60 20V336M54 20h12M54 336h12"/>
+        <text x="48" y="182" transform="rotate(-90 48 182)">layers · top imports down</text>
+      </g>
+      <g class="red">
+        <path class="draw" d="M300 48C390 60 400 250 304 300" marker-end="url(#arr-red)"/>
+        <ellipse class="draw d2" cx="210" cy="48" rx="104" ry="38"/>
+        <text x="396" y="160">import sqlite3</text>
+        <text x="396" y="180" class="small">skips OrderRepository</text>
+      </g>
+    </svg>
+    <figcaption class="label">Fig. 1 · A layering break, as the review sees it</figcaption>
+  </figure>
+</section>
+
+<!-- ============ THE REVIEW ============ -->
+<section id="review" class="paper">
+  <div class="wrap">
+    <p class="label">Sheet 02 · The review</p>
+    <h2>One comment. Only what's worth a reviewer's time.</h2>
+    <p class="sub">A summary at the top of the pull request, and an inline comment on the line the problem is on.
+      Below: an example from the sample shop app the tool is tested on.</p>
+
+    <div class="review-grid">
+      <article class="gh-comment" aria-label="Example summary comment">
+        <div class="gh-head"><span class="bot">architecture-review</span> <span class="muted">commented</span></div>
+        <div class="gh-body">
+          <h3>Architecture Review Agent</h3>
+          <p><strong>Merge confidence: 7/10</strong> · minor design concerns</p>
+          <details open>
+            <summary>Why 7/10</summary>
+            <table class="mini">
+              <tr><td class="pts">−1</td><td>1 medium finding: <code>receipt_total</code> duplicate-logic</td></tr>
+              <tr><td class="pts">−2</td><td>1 new architecture-rule break (see Architecture rules)</td></tr>
+            </table>
+          </details>
+          <table class="findings">
+            <thead><tr><th></th><th>Symbol</th><th>Issue</th><th>Fix</th></tr></thead>
+            <tbody><tr>
+              <td><span class="dot med"></span></td>
+              <td><code>receipt_total</code><br><small>receipts.py:5</small></td>
+              <td><strong>duplicate-logic</strong>: re-implements the discount table and tax rate that <code>pricing.py</code> owns, and has already drifted (float maths, hard-coded 1.08). <span class="muted">(see <code>shop/pricing.py:apply_discount</code>)</span></td>
+              <td>Call <code>apply_discount</code> and <code>add_tax</code> instead of copying them.</td>
+            </tr></tbody>
+          </table>
+          <details>
+            <summary>Already on main, not from this PR (1)</summary>
+            <p class="muted small">Problems on lines this PR didn't change. Not counted in merge confidence.</p>
+          </details>
+          <p class="meta">claude-sonnet-5-5 · 1 symbol reviewed · 2 context blocks · 9,104 tokens</p>
+        </div>
+      </article>
+
+      <article class="gh-inline" aria-label="Example inline comment">
+        <div class="diff">
+          <div class="ln"><span>4</span><code>def receipt_total(subtotal, code):</code></div>
+          <div class="ln add"><span>5</span><code>+   rates = {"WELCOME10": 0.10, "VIP20": 0.20}</code></div>
+          <div class="ln add"><span>6</span><code>+   discounted = float(subtotal) * (1 - rates.get(code, 0))</code></div>
+          <div class="ln add"><span>7</span><code>+   return f"Total: ${discounted * 1.08:.2f}"</code></div>
+        </div>
+        <div class="thread">
+          <p><span class="dot med"></span> <strong>duplicate-logic</strong> · medium · <code>receipt_total</code></p>
+          <p>Re-implements the discount table that <code>pricing.apply_discount</code> owns; the two will drift.</p>
+          <p><strong>Fix:</strong> call <code>apply_discount</code> and <code>add_tax</code>.</p>
+        </div>
+        <p class="note label">At most one inline comment per function. Low-priority notes never go inline.</p>
+      </article>
+    </div>
+    <p class="caveat">Illustration based on test case 01 of the tool's eval (wording shortened). Screenshots from real public pull requests are coming.</p>
+  </div>
+</section>
+
+<!-- ============ WHAT IT CATCHES ============ -->
+<section id="catches" class="sheet">
+  <div class="wrap">
+    <p class="label">Sheet 03 · What it catches</p>
+    <h2>Design and architecture. Not style, not typos.</h2>
+    <div class="cards">
+      <article><span class="num">A1</span><h3>Duplicated logic</h3><p>New code that re-implements something your codebase already has. It searches your whole default branch for similar code and cites it.</p></article>
+      <article><span class="num">A2</span><h3>Bypassed abstractions</h3><p>A handler that talks to the database directly when a repository class exists for exactly that.</p></article>
+      <article><span class="num">A3</span><h3>Layering breaks</h3><p>Imports that go the wrong way between layers, checked against rules you declare. Enforced by code, not by the AI.</p></article>
+      <article><span class="num">A4</span><h3>Import cycles</h3><p>New circular imports between modules, found by parsing, named module by module.</p></article>
+      <article><span class="num">A5</span><h3>Breaking API changes</h3><p>A changed function signature whose callers weren't updated, with the callers listed.</p></article>
+      <article><span class="num">A6</span><h3>Hidden shared state</h3><p>Module-level caches and globals that make code order-dependent and hard to test.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHY DIFFERENT ============ -->
+<section class="paper">
+  <div class="wrap two-col">
+    <div>
+      <p class="label">Sheet 04 · Why it's different</p>
+      <h2>Built to be trusted, not just to comment.</h2>
+    </div>
+    <ol class="points">
+      <li><strong>Only your PR's problems count.</strong> Problems on lines you didn't change go in a collapsed “Already on main” section. They never lower your score.</li>
+      <li><strong>A score you can audit.</strong> Merge confidence 0–10, with every lost point and the fact behind it. Our code computes it, not the AI.</li>
+      <li><strong>Your rules, checked by code.</strong> Layers and forbidden imports in <code>.architecture-review.yml</code>, plus the rules already in your <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>ARCHITECTURE.md</code>, cited by line.</li>
+      <li><strong>Quiet by design.</strong> One root cause, one row. At most one inline comment per function. Pushes that change nothing reviewable aren't reviewed again.</li>
+      <li><strong>Runs where your code already is.</strong> Your GitHub Actions, your AI key. No account, no server of ours.</li>
+      <li><strong>Measured.</strong> Tested on 19 pull-request scenarios before every release: it found 40 of 42 expected problems.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ FIRST RUN ============ -->
+<section class="sheet">
+  <div class="wrap">
+    <p class="label">Sheet 05 · First run</p>
+    <h2>Start with a map of what's already there.</h2>
+    <p class="sub">A one-time baseline reviews the code on your default branch and lists the top problems, before the first pull request.
+      This one reviewed 85 functions in 22 files for $0.39.</p>
+    <figure class="shot">
+      <a href="baseline.png" title="Open full size"><img src="baseline.png" alt="Architecture baseline run summary: the top 5 design problems with where, problem and fix" loading="lazy" width="2278" height="1488"></a>
+      <figcaption class="label">Fig. 2 · Baseline run summary on a real private repository (shown with the owner's permission)</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ HOW / INSTALL ============ -->
+<section id="how" class="paper">
+  <div class="wrap">
+    <p class="label">Sheet 06 · Install</p>
+    <h2>Three steps. About five minutes.</h2>
+    <ol class="steps">
+      <li><span class="num">1</span><div><h3>Add your key</h3><p>Repository secret <code>AI_API_KEY</code> (Settings → Secrets and variables → Actions).</p></div></li>
+      <li><span class="num">2</span><div><h3>Copy three workflows</h3><p>From <a href="https://github.com/abdullahali785/Architecture-Review-Agent/tree/main/templates"><code>templates/</code></a> into <code>.github/workflows/</code>: the review, the index of your default branch, and the one-time baseline.</p></div></li>
+      <li><span class="num">3</span><div><h3>Open a pull request</h3><p>Run <em>Index main</em> and <em>Architecture baseline</em> once from the Actions tab. Then every pull request gets a review.</p></div></li>
+    </ol>
+    <div class="code">
+      <button class="copy" type="button" data-copy="rules">Copy</button>
+      <pre id="rules"><span class="c"># .architecture-review.yml (optional): your architecture rules</span>
+layers:              <span class="c"># top to bottom: a layer may import only layers below it</span>
+  - shop.api
+  - shop.orders
+  - shop.db
+forbidden:
+  - from: shop.api
+    import: sqlite3
+    why: "API code must go through OrderRepository"</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ============ COST + SECURITY ============ -->
+<section id="cost" class="sheet">
+  <div class="wrap two-col">
+    <div>
+      <p class="label">Sheet 07 · Cost</p>
+      <h2>You pay your AI provider. That's all.</h2>
+      <table class="spec">
+        <tr><th>Pull request review</th><td>~$0.01–0.03</td></tr>
+        <tr><th>Push with nothing new to review</th><td>$0</td></tr>
+        <tr><th>Baseline of the riskiest code</th><td>~$1 (max ~$3)</td></tr>
+        <tr><th>Full review, 100k-line repo<br><small>estimate shown first</small></th><td>~$8–12</td></tr>
+      </table>
+    </div>
+    <div>
+      <p class="label">Sheet 08 · Security</p>
+      <h2>Your code stays yours.</h2>
+      <ul class="checks">
+        <li>Pull-request code is never run.</li>
+        <li>Your key reaches only the step that calls the AI model.</li>
+        <li>Your code goes only to the AI provider's API (Anthropic).</li>
+        <li>Rules are read from your default branch, so a pull request can't loosen them.</li>
+      </ul>
+      <a class="textlink" href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/SECURITY.md">Read SECURITY.md →</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq" class="paper">
+  <div class="wrap narrow">
+    <p class="label">Sheet 09 · Questions</p>
+    <h2>FAQ</h2>
+    <details><summary>Does it find bugs?</summary><p>Not line-level bugs, style or missing tests. It looks at design: how the change fits the code that's already there. Use it next to your linter and tests, not instead of them.</p></details>
+    <details><summary>Which languages?</summary><p>Python for now. More languages are planned.</p></details>
+    <details><summary>Which AI model does it use?</summary><p>Anthropic's Claude, with your own API key. The model is a setting (<code>model:</code>), default <code>claude-sonnet-5-5</code>.</p></details>
+    <details><summary>Will it flood my pull requests with comments?</summary><p>No. One root cause is one row, there's at most one inline comment per function, low-priority notes stay folded, and problems that were already on main are kept out of the way.</p></details>
+    <details><summary>Can outside contributors trigger it?</summary><p>Only owners, members and collaborators are reviewed automatically. Anyone else needs a maintainer to add the <code>ai-review</code> label. Fork pull requests never receive your secrets.</p></details>
+    <details><summary>How big a repository can it handle?</summary><p>Up to 3,000 Python files. Very large repositories build their first index over a few runs.</p></details>
+    <details><summary>Is it really free?</summary><p>Yes. It's MIT-licensed and has no subscription. You pay your AI provider for the calls, typically a few cents per pull request.</p></details>
+  </div>
+</section>
+
+<!-- ============ FINAL CTA ============ -->
+<section class="final sheet">
+  <div class="wrap">
+    <h2>Review the design,<br><em>not just the diff.</em></h2>
+    <div class="ctas">
+      <a class="btn primary" href="https://github.com/marketplace/actions/architecture-review-agent">Install from Marketplace</a>
+      <a class="btn ghost" href="https://github.com/abdullahali785/Architecture-Review-Agent">Read the README</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="titleblock">
+  <div><span class="label">Project</span>Architecture Review Agent</div>
+  <div><span class="label">License</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/LICENSE">MIT</a></div>
+  <div><span class="label">Source</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent">GitHub</a></div>
+  <div><span class="label">Releases</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/releases">Changelog</a></div>
+  <div><span class="label">Security</span><a href="https://github.com/abdullahali785/Architecture-Review-Agent/blob/main/SECURITY.md">Report a vulnerability</a></div>
+</footer>
+
+<script>
+  // Copy buttons, and a one-time reveal as sections scroll into view. Nothing else, no tracking.
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    const text = document.getElementById(b.dataset.copy).innerText;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch (e) {}
+  }));
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.15 });
+  document.querySelectorAll('section:not(.hero)').forEach(s => { s.classList.add('fade'); io.observe(s); });
+</script>
+</body>
+</html>
