@@ -44,7 +44,7 @@ section { padding: 110px 24px; position: relative; }
 
 .label { font: 500 12px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 18px; }
 h1, h2 { font-family: var(--display); font-weight: 400; letter-spacing: -.01em; margin: 0; }
-h1 { font-size: clamp(40px, 7.2vw, 96px); line-height: 1.06; }
+h1 { font-size: clamp(40px, 6.2vw, 84px); line-height: 1.06; }
 h2 { font-size: clamp(34px, 4.4vw, 56px); line-height: 1.04; margin-bottom: 22px; }
 h2 em, h1 em { font-style: italic; }
 h3 { font-size: 18px; margin: 0 0 6px; }
@@ -62,7 +62,7 @@ nav a:hover { color: var(--ink); }
 nav .gh { color: var(--ink); border: 1px solid var(--grid-major); padding: 4px 12px; }
 
 /* ---------- hero ---------- */
-.hero { min-height: min(calc(100vh - 58px), 860px); display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center;
+.hero { min-height: min(calc(100vh - 58px), 860px); display: grid; grid-template-columns: 1.3fr .7fr; gap: 40px; align-items: center;
   max-width: none; padding: 80px max(24px, calc((100vw - var(--wrap)) / 2)); }
 .lede { font-size: 20px; color: var(--ink-dim); max-width: 600px; margin: 28px 0 36px; }
 .redline { position: relative; white-space: nowrap; }
