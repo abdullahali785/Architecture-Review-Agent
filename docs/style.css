@@ -44,7 +44,7 @@ section { padding: 110px 24px; position: relative; }
 
 .label { font: 500 12px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 18px; }
 h1, h2 { font-family: var(--display); font-weight: 400; letter-spacing: -.01em; margin: 0; }
-h1 { font-size: clamp(48px, 7.2vw, 96px); line-height: 1.06; }
+h1 { font-size: clamp(40px, 7.2vw, 96px); line-height: 1.06; }
 h2 { font-size: clamp(34px, 4.4vw, 56px); line-height: 1.04; margin-bottom: 22px; }
 h2 em, h1 em { font-style: italic; }
 h3 { font-size: 18px; margin: 0 0 6px; }
@@ -104,38 +104,10 @@ nav .gh { color: var(--ink); border: 1px solid var(--grid-major); padding: 4px 1
 .fade { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
 .fade.in { opacity: 1; transform: none; }
 
-/* ---------- review mock (GitHub-like, light) ---------- */
-.review-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 28px; align-items: start; }
-.gh-comment, .gh-inline { background: #fff; border: 1px solid var(--paper-line); box-shadow: 10px 10px 0 rgba(13, 42, 79, .08); font-size: 14px; color: #1f2328; }
-.gh-head { padding: 10px 16px; background: #f6f8fa; border-bottom: 1px solid #d1d9e0; font-size: 13px; }
-.bot { font-weight: 700; }
-.muted { color: #59636e; }
-.small { font-size: 12px; }
-.gh-body { padding: 18px 20px; }
-.gh-body h3 { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid #d1d9e0; margin-bottom: 12px; }
-.gh-body p { margin: 10px 0; }
-.gh-body details { margin: 10px 0; }
-.gh-body summary { cursor: pointer; color: #0969da; }
-.gh-body code, .thread code, .diff code { background: rgba(129, 139, 152, .12); padding: 1px 5px; border-radius: 5px; }
+/* ---------- review screenshots ---------- */
+.review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+.paper .shot img { border-color: var(--paper-line); box-shadow: 10px 10px 0 rgba(13, 42, 79, .08); }
 table { border-collapse: collapse; width: 100%; }
-.mini td { border: 1px solid #d1d9e0; padding: 6px 10px; }
-.mini .pts { width: 48px; font-weight: 700; color: #cf222e; }
-.findings { margin: 14px 0; }
-.findings th, .findings td { border: 1px solid #d1d9e0; padding: 8px 10px; vertical-align: top; text-align: left; }
-.findings th { background: #f6f8fa; }
-.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
-.dot.med { background: var(--amber); }
-.meta { font-size: 12px; color: #59636e; }
-
-.diff { font-family: var(--mono); font-size: 12.5px; border-bottom: 1px solid #d1d9e0; }
-.diff .ln { display: flex; }
-.diff .ln span { width: 40px; flex: none; text-align: right; padding: 3px 8px; color: #59636e; background: #f6f8fa; }
-.diff .ln code { background: none; padding: 3px 10px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.diff .add { background: #e6ffec; }
-.diff .add span { background: #ccffd8; }
-.thread { margin: 12px; padding: 12px 14px; border: 1px solid #d1d9e0; border-left: 3px solid var(--red); background: #fff; }
-.thread p { margin: 6px 0; }
-.gh-inline .note { margin: 0 14px 14px; color: var(--paper-dim); }
 .caveat { margin-top: 28px; font-size: 14px; color: var(--paper-dim); font-style: italic; }
 
 /* ---------- cards ---------- */
@@ -199,7 +171,6 @@ table { border-collapse: collapse; width: 100%; }
 
 /* grid children may shrink below their content (long code lines scroll inside their box instead) */
 .hero > *, .two-col > *, .review-grid > * { min-width: 0; }
-.gh-body, .diff { overflow-x: auto; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
@@ -212,7 +183,6 @@ table { border-collapse: collapse; width: 100%; }
   .cards, .steps { grid-template-columns: 1fr; }
   .titleblock { grid-template-columns: 1fr 1fr; }
   section { padding: 80px 20px; }
-  .findings th:last-child, .findings td:last-child { display: none; }
   h2 { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3,8 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ArchReview: catch design problems before they merge</title>
+  <title>ArchReview: catch architecture problems before they merge</title>
   <meta name="description" content="An AI reviewer for Python pull requests that looks at architecture, not style: duplicated logic, layering breaks, import cycles, breaking APIs. Runs in your GitHub Actions with your own key.">
+  <link rel="canonical" href="https://abdullahali785.github.io/archreview/">
+  <meta name="theme-color" content="#0d2a4f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ArchReview">
+  <meta property="og:url" content="https://abdullahali785.github.io/archreview/">
+  <meta property="og:title" content="ArchReview: catch architecture problems before they merge">
+  <meta property="og:description" content="AI architecture review for Python pull requests: duplicated logic, layering breaks, import cycles, breaking APIs. A free GitHub Action that runs with your own key.">
+  <meta property="og:image" content="https://abdullahali785.github.io/archreview/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ArchReview: catch architecture problems before they merge. A diagram of an API layer importing the database directly, circled in red.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-serif:400,400i|schibsted-grotesk:400,500,700|jetbrains-mono:400,500&display=swap">
   <link rel="stylesheet" href="style.css">
@@ -30,16 +45,15 @@
 <!-- ============ HERO ============ -->
 <section class="hero sheet">
   <div class="hero-copy">
-    <p class="label reveal">Sheet 01 · GitHub Action · Python</p>
-    <h1 class="reveal">Catch <em class="redline">design problems</em><br>before they merge.</h1>
-    <p class="lede reveal">An AI reviewer for Python pull requests that looks at architecture, not style: duplicated logic,
+    <h1 class="reveal">Catch <em class="redline">architecture problems</em><br>before they merge.</h1>
+    <p class="lede reveal">An architecture reviewer for pull requests that looks at duplicated logic,
       layering breaks, import cycles, breaking APIs, hidden shared state. It runs in your GitHub Actions with your own key.</p>
     <div class="ctas reveal">
       <a class="btn primary" href="https://github.com/marketplace/actions/archreview">Install from Marketplace</a>
-      <a class="btn ghost" href="#review">See a review ↓</a>
+      <a class="btn ghost" href="#review">See reviews ↓</a>
     </div>
     <ul class="facts reveal">
-      <li>Free, MIT</li><li>No account</li><li>~$0.01–0.03 per review</li><li>Your own AI key</li>
+      <li>Free, MIT</li><li>Your own AI key</li>
     </ul>
   </div>
 
@@ -75,64 +89,29 @@
 <!-- ============ THE REVIEW ============ -->
 <section id="review" class="paper">
   <div class="wrap">
-    <p class="label">Sheet 02 · The review</p>
-    <h2>One comment. Only what's worth a reviewer's time.</h2>
+    <p class="label">The review</p>
+    <h2>One comment. Only what's worth your time.</h2>
     <p class="sub">A summary at the top of the pull request, and an inline comment on the line the problem is on.
-      Below: an example from the sample shop app the tool is tested on.</p>
+      Both from a real pull request.</p>
 
     <div class="review-grid">
-      <article class="gh-comment" aria-label="Example summary comment">
-        <div class="gh-head"><span class="bot">architecture-review</span> <span class="muted">commented</span></div>
-        <div class="gh-body">
-          <h3>ArchReview</h3>
-          <p><strong>Merge confidence: 7/10</strong> · minor design concerns</p>
-          <details open>
-            <summary>Why 7/10</summary>
-            <table class="mini">
-              <tr><td class="pts">−1</td><td>1 medium finding: <code>receipt_total</code> duplicate-logic</td></tr>
-              <tr><td class="pts">−2</td><td>1 new architecture-rule break (see Architecture rules)</td></tr>
-            </table>
-          </details>
-          <table class="findings">
-            <thead><tr><th></th><th>Symbol</th><th>Issue</th><th>Fix</th></tr></thead>
-            <tbody><tr>
-              <td><span class="dot med"></span></td>
-              <td><code>receipt_total</code><br><small>receipts.py:5</small></td>
-              <td><strong>duplicate-logic</strong>: re-implements the discount table and tax rate that <code>pricing.py</code> owns, and has already drifted (float maths, hard-coded 1.08). <span class="muted">(see <code>shop/pricing.py:apply_discount</code>)</span></td>
-              <td>Call <code>apply_discount</code> and <code>add_tax</code> instead of copying them.</td>
-            </tr></tbody>
-          </table>
-          <details>
-            <summary>Already on main, not from this PR (1)</summary>
-            <p class="muted small">Problems on lines this PR didn't change. Not counted in merge confidence.</p>
-          </details>
-          <p class="meta">claude-sonnet-5-5 · 1 symbol reviewed · 2 context blocks · 9,104 tokens</p>
-        </div>
-      </article>
-
-      <article class="gh-inline" aria-label="Example inline comment">
-        <div class="diff">
-          <div class="ln"><span>4</span><code>def receipt_total(subtotal, code):</code></div>
-          <div class="ln add"><span>5</span><code>+   rates = {"WELCOME10": 0.10, "VIP20": 0.20}</code></div>
-          <div class="ln add"><span>6</span><code>+   discounted = float(subtotal) * (1 - rates.get(code, 0))</code></div>
-          <div class="ln add"><span>7</span><code>+   return f"Total: ${discounted * 1.08:.2f}"</code></div>
-        </div>
-        <div class="thread">
-          <p><span class="dot med"></span> <strong>duplicate-logic</strong> · medium · <code>receipt_total</code></p>
-          <p>Re-implements the discount table that <code>pricing.apply_discount</code> owns; the two will drift.</p>
-          <p><strong>Fix:</strong> call <code>apply_discount</code> and <code>add_tax</code>.</p>
-        </div>
-        <p class="note label">At most one inline comment per function. Low-priority notes never go inline.</p>
-      </article>
+      <figure class="shot">
+        <a href="review-summary.png" title="Open full size"><img src="review-summary.png" alt="The summary comment: merge confidence 9/10, why it lost one point, and a findings table with one medium cohesion finding and its fix" loading="lazy" width="1516" height="1332"></a>
+        <figcaption class="label">The summary comment</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="review-inline.png" title="Open full size"><img src="review-inline.png" alt="The same finding as an inline review comment on the changed function, with the suggested fix" loading="lazy" width="1586" height="1178"></a>
+        <figcaption class="label">The same finding, inline</figcaption>
+      </figure>
     </div>
-    <p class="caveat">Illustration based on test case 01 of the tool's eval (wording shortened). Screenshots from real public pull requests are coming.</p>
+    <p class="caveat">Real private repository, shown with the owner's permission. Taken before the rename, so the title still says "Architecture Review Agent".</p>
   </div>
 </section>
 
 <!-- ============ WHAT IT CATCHES ============ -->
 <section id="catches" class="sheet">
   <div class="wrap">
-    <p class="label">Sheet 03 · What it catches</p>
+    <p class="label">What it catches</p>
     <h2>Design and architecture. Not style, not typos.</h2>
     <div class="cards">
       <article><span class="num">A1</span><h3>Duplicated logic</h3><p>New code that re-implements something your codebase already has. It searches your whole default branch for similar code and cites it.</p></article>
@@ -149,7 +128,7 @@
 <section class="paper">
   <div class="wrap two-col">
     <div>
-      <p class="label">Sheet 04 · Why it's different</p>
+      <p class="label">Why it's different</p>
       <h2>Built to be trusted, not just to comment.</h2>
     </div>
     <ol class="points">
@@ -166,7 +145,7 @@
 <!-- ============ FIRST RUN ============ -->
 <section class="sheet">
   <div class="wrap">
-    <p class="label">Sheet 05 · First run</p>
+    <p class="label">First run</p>
     <h2>Start with a map of what's already there.</h2>
     <p class="sub">A one-time baseline reviews the code on your default branch and lists the top problems, before the first pull request.
       This one reviewed 85 functions in 22 files for $0.39.</p>
@@ -180,7 +159,7 @@
 <!-- ============ HOW / INSTALL ============ -->
 <section id="how" class="paper">
   <div class="wrap">
-    <p class="label">Sheet 06 · Install</p>
+    <p class="label">Install</p>
     <h2>Three steps. About five minutes.</h2>
     <ol class="steps">
       <li><span class="num">1</span><div><h3>Add your key</h3><p>Repository secret <code>AI_API_KEY</code> (Settings → Secrets and variables → Actions).</p></div></li>
@@ -206,7 +185,7 @@ forbidden:
 <section id="cost" class="sheet">
   <div class="wrap two-col">
     <div>
-      <p class="label">Sheet 07 · Cost</p>
+      <p class="label">Cost</p>
       <h2>You pay your AI provider. That's all.</h2>
       <table class="spec">
         <tr><th>Pull request review</th><td>~$0.01–0.03</td></tr>
@@ -216,7 +195,7 @@ forbidden:
       </table>
     </div>
     <div>
-      <p class="label">Sheet 08 · Security</p>
+      <p class="label">Security</p>
       <h2>Your code stays yours.</h2>
       <ul class="checks">
         <li>Pull-request code is never run.</li>
@@ -232,7 +211,7 @@ forbidden:
 <!-- ============ FAQ ============ -->
 <section id="faq" class="paper">
   <div class="wrap narrow">
-    <p class="label">Sheet 09 · Questions</p>
+    <p class="label">Questions</p>
     <h2>FAQ</h2>
     <details><summary>Does it find bugs?</summary><p>Not line-level bugs, style or missing tests. It looks at design: how the change fits the code that's already there. Use it next to your linter and tests, not instead of them.</p></details>
     <details><summary>Which languages?</summary><p>Python for now. More languages are planned.</p></details>

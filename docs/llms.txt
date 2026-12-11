@@ -1,0 +1,23 @@
+# ArchReview
+
+> A free GitHub Action (MIT) that reviews Python pull requests for design and architecture problems with AI: duplicated logic, code that bypasses an existing abstraction, layering breaks, import cycles, breaking API changes, hidden shared state. It is not a linter or a bug finder. It runs in the user's own GitHub Actions with their own Anthropic API key; there is no account, server or subscription.
+
+What it posts on each pull request:
+- A merge confidence score (0–10), computed by code from the review's facts, with every lost point explained.
+- A short findings table (one row per root cause, with a fix) and inline comments on the line the problem is on.
+- Only the PR's own problems count; older problems go in a collapsed "Already on main" section.
+- Architecture rules declared in `.architecture-review.yml` (layers, forbidden imports) are checked by code, not AI. Team rules in AGENTS.md, CLAUDE.md, ARCHITECTURE.md and similar files are cited when broken.
+
+Cost: about $0.01–0.03 per review, paid to the AI provider. Limits: Python only; design only (no style, line-level bugs or tests); repos up to 3,000 Python files.
+
+## Docs
+
+- [README](https://github.com/abdullahali785/archreview/blob/main/README.md): what it does, install in 3 steps, settings, architecture rules, cost, limits
+- [Security](https://github.com/abdullahali785/archreview/blob/main/SECURITY.md): PR code never runs; the key reaches one step; code goes only to the AI provider
+- [Workflow templates](https://github.com/abdullahali785/archreview/tree/main/templates): the three workflows to copy
+
+## Links
+
+- [GitHub Marketplace](https://github.com/marketplace/actions/archreview)
+- [Source code](https://github.com/abdullahali785/archreview)
+- [Website](https://abdullahali785.github.io/archreview/)

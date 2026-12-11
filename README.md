@@ -5,6 +5,8 @@ with AI: duplicated logic, code that bypasses an existing abstraction, layering 
 import cycles, breaking API changes, hidden shared state. It is not a linter or a bug finder:
 it comments only when something is worth a reviewer's time.
 
+**Website:** [abdullahali785.github.io/archreview](https://abdullahali785.github.io/archreview/)
+
 ## What you get on each pull request
 
 - **Merge confidence (0–10)** at the top, computed from the review's facts, with a dropdown
